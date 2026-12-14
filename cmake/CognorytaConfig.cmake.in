@@ -1,0 +1,43 @@
+# Cognoryta 패키지 설정.
+#   find_package(Cognoryta 0.1 CONFIG REQUIRED)                                # 모든 모듈
+#   find_package(Cognoryta 0.1 CONFIG REQUIRED COMPONENTS StateMachine CAPI)   # 모듈이 들어 있는지 확인
+#   target_link_libraries(app PRIVATE Cognoryta::Cognoryta)                    # 또는 Cognoryta::<Module>
+#
+# Axiontela: C++ 공개 헤더가 Axiontela (Base · Utility · Random) 를 쓰므로 C++ 소비자도 Axiontela 를 찾는다.
+#   순서: 이미 찾은 Axiontela → 패키지에 함께 들어 있는 사본 (<prefix>/deps/Axiontela) → CMAKE_PREFIX_PATH · Axiontela_DIR.
+#   C ABI 만 쓰면 (Cognoryta::CAPI, 공유 라이브러리) COGNORYTA_C_ONLY=ON 으로 Axiontela 찾기를 건너뛴다.
+@PACKAGE_INIT@
+
+set(Cognoryta_MODULES "@COGNORYTA_PACKAGE_MODULES@")
+set(Cognoryta_SHARED_CXX @COGNORYTA_BUILD_SHARED_CXX@)
+set(Cognoryta_AXIONTELA_VERSION "@COGNORYTA_AXIONTELA_VERSION@")
+set(Cognoryta_GIT_COMMIT "@COGNORYTA_GIT_COMMIT@")
+
+include(CMakeFindDependencyMacro)
+if(NOT COGNORYTA_C_ONLY)
+    find_dependency(Threads)
+    if(NOT TARGET Axiontela::Base)
+        set(_cog_bundled "${PACKAGE_PREFIX_DIR}/deps/Axiontela/lib/cmake/Axiontela")
+        if(EXISTS "${_cog_bundled}/AxiontelaConfig.cmake" AND NOT Axiontela_DIR)
+            set(Axiontela_DIR "${_cog_bundled}")
+        endif()
+        find_dependency(Axiontela ${Cognoryta_AXIONTELA_VERSION} EXACT CONFIG COMPONENTS Base Utility Random Profiling Task)
+        unset(_cog_bundled)
+    endif()
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/CognorytaTargets.cmake")
+
+foreach(_cog_component IN LISTS Cognoryta_FIND_COMPONENTS)
+    if(_cog_component IN_LIST Cognoryta_MODULES)
+        set(Cognoryta_${_cog_component}_FOUND TRUE)
+    else()
+        set(Cognoryta_${_cog_component}_FOUND FALSE)
+        if(Cognoryta_FIND_REQUIRED_${_cog_component})
+            set(Cognoryta_NOT_FOUND_MESSAGE "Cognoryta module '${_cog_component}' is not in this package (modules: ${Cognoryta_MODULES})")
+        endif()
+    endif()
+endforeach()
+unset(_cog_component)
+
+check_required_components(Cognoryta)

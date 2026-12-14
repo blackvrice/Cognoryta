@@ -1,0 +1,31 @@
+Cognoryta 0.1.0 benchmark — Release, hardware threads 28
+
+Blackboard.get (32 keys)                           15.9 ns  p50       12.6  p95       39.5  p99       51.2        62953065 ops/s             0.0 MB  0.00 allocs/op
+Blackboard.set (32 keys, same type)                46.0 ns  p50       39.1  p95       78.1  p99      101.5        21716210 ops/s             0.0 MB  0.00 allocs/op
+Blackboard.get (parent lookup)                     36.4 ns  p50       35.0  p95       49.9  p99       56.0        27437025 ops/s             0.0 MB  0.00 allocs/op
+Blackboard.snapshot (32 keys)                     304.1 ns  p50      276.0  p95      453.5  p99      788.5         3288176 ops/s             0.0 MB  2.00 allocs/op
+Blackboard.get (synchronized, 1 thread)            33.2 ns  p50       31.1  p95       43.1  p99       51.3        30081566 ops/s             0.0 MB  0.00 allocs/op
+Condition.compare                                  15.2 ns  p50       14.6  p95       19.3  p99       22.4        65682955 ops/s             0.0 MB  0.00 allocs/op
+Condition.composite (6 leaves)                     32.0 ns  p50       30.8  p95       38.1  p99       44.9        31231871 ops/s             0.0 MB  0.00 allocs/op
+EventBus.enqueue+dispatch (1000/batch)         140350.0 ns  p50   132000.0  p95   222600.0  p99   246900.0         7125045 events/s          0.0 MB  0.01 allocs/op
+EventBus.publish (1 subscriber)                    12.9 ns  p50       12.3  p95       18.0  p99       23.1        77275871 ops/s             0.0 MB  0.00 allocs/op
+StateMachine.tick (no transition)                  22.2 ns  p50       20.5  p95       32.5  p99       39.3        45141734 ops/s             0.0 MB  0.00 allocs/op
+StateMachine.tick (event transition)               60.3 ns  p50       56.8  p95       74.0  p99       77.3        16581686 transitions/s      0.0 MB  0.00 allocs/op
+BehaviorTree.tick (guard tree, 9 nodes)            59.7 ns  p50       57.5  p95       71.2  p99       90.7        16747543 ops/s             0.0 MB  0.00 allocs/op
+StateMachine.tick (device, activities)             18.5 ns  p50       17.7  p95       23.6  p99       31.8        54097039 ops/s             0.0 MB  0.00 allocs/op
+World.update mixed 100 agents, 0 workers        13637.0 ns  p50    13600.0  p95    20600.0  p99    27500.0         7332991 agent-ticks/s      0.1 MB  1352 B/agent, 0.03 allocs/tick
+World.update mixed 100 agents, 8 workers        17982.0 ns  p50    14700.0  p95    31500.0  p99    40400.0         5561117 agent-ticks/s      0.1 MB  1024 B/agent, 0.03 allocs/tick
+World.update mixed 1000 agents, 0 workers      151074.0 ns  p50   140700.0  p95   254600.0  p99   390900.0         6619273 agent-ticks/s      0.7 MB  770 B/agent, 0.03 allocs/tick
+World.update mixed 1000 agents, 8 workers      142057.0 ns  p50   132400.0  p95   208900.0  p99   298500.0         7039428 agent-ticks/s      0.4 MB  446 B/agent, 0.03 allocs/tick
+World.update mixed 10000 agents, 0 workers    1579133.0 ns  p50  1458200.0  p95  2220700.0  p99  2942000.0         6332589 agent-ticks/s      8.2 MB  855 B/agent, 0.03 allocs/tick
+World.update mixed 10000 agents, 8 workers     604032.0 ns  p50   587600.0  p95   856500.0  p99   977400.0        16555414 agent-ticks/s      7.8 MB  817 B/agent, 0.03 allocs/tick
+World.update mixed 100000 agents, 0 workers  42221150.0 ns  p50 41390600.0  p95 50519600.0  p99 54500100.0         2368481 agent-ticks/s     74.8 MB  784 B/agent, 0.10 allocs/tick
+World.update mixed 100000 agents, 8 workers  11854010.0 ns  p50 11641200.0  p95 13490100.0  p99 14906000.0         8435964 agent-ticks/s     74.8 MB  785 B/agent, 0.10 allocs/tick
+World.update light 100000 agents, 0 workers  13153665.0 ns  p50 12836000.0  p95 15261400.0  p99 17181500.0         7602444 agent-ticks/s     45.8 MB  481 B/agent, 0.00 allocs/tick
+World.update light 1000000 agents, 0 workers 141555950.0 ns  p50 142748400.0  p95 147463700.0  p99 147463700.0         7064345 agent-ticks/s    451.2 MB  473 B/agent, 0.00 allocs/tick
+Determinism (2000 agents x 50 updates, 2 runs) 17836050.0 ns  p50 17836050.0  p95 17836050.0  p99 17836050.0               0                   0.0 MB  hash match
+CAPI.blackboard_set                                44.4 ns  p50       43.4  p95       50.5  p99       66.6        22535211 ops/s             0.0 MB  0.00 allocs/op
+CAPI.blackboard_get                                22.5 ns  p50       22.2  p95       23.5  p99       28.0        44363506 ops/s             0.0 MB  0.00 allocs/op
+C++ Blackboard.set (same op, reference)            29.4 ns  p50       26.8  p95       40.0  p99       47.4        33968834 ops/s             0.0 MB  0.00 allocs/op
+
+wrote benchmarks/results/windows-x64-msvc.json

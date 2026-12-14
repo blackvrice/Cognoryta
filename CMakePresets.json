@@ -1,0 +1,133 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 28, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja Multi-Config",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "installDir": "${sourceDir}/out/install/${presetName}",
+      "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON", "COGNORYTA_WARNINGS_AS_ERRORS": "ON" }
+    },
+    {
+      "name": "windows-msvc",
+      "displayName": "Windows x64 / MSVC (Developer environment)",
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "cl", "CMAKE_C_COMPILER": "cl" },
+      "architecture": { "value": "x64", "strategy": "external" }
+    },
+    {
+      "name": "windows-msvc-shared",
+      "displayName": "Windows x64 / MSVC / shared libraries",
+      "inherits": "windows-msvc",
+      "cacheVariables": { "BUILD_SHARED_LIBS": "ON" }
+    },
+    {
+      "name": "windows-msvc-asan",
+      "displayName": "Windows x64 / MSVC / AddressSanitizer",
+      "inherits": "windows-msvc",
+      "cacheVariables": { "COGNORYTA_ENABLE_SANITIZERS": "ON", "COGNORYTA_BUILD_BENCHMARKS": "OFF" }
+    },
+    {
+      "name": "windows-msvc-arm64",
+      "displayName": "Windows ARM64 / MSVC (native ARM64 developer environment, Axiontela SOURCE mode)",
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "cl", "CMAKE_C_COMPILER": "cl", "COGNORYTA_AXIONTELA_MODE": "SOURCE" },
+      "architecture": { "value": "ARM64", "strategy": "external" }
+    },
+    {
+      "name": "windows-msvc-source",
+      "displayName": "Windows x64 / MSVC / Axiontela SOURCE mode",
+      "inherits": "windows-msvc",
+      "cacheVariables": { "COGNORYTA_AXIONTELA_MODE": "SOURCE" }
+    },
+    {
+      "name": "linux-gcc",
+      "displayName": "Linux / GCC 14+",
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "g++", "CMAKE_C_COMPILER": "gcc" }
+    },
+    {
+      "name": "linux-gcc-shared",
+      "displayName": "Linux / GCC 14+ / shared libraries",
+      "inherits": "linux-gcc",
+      "cacheVariables": { "BUILD_SHARED_LIBS": "ON" }
+    },
+    {
+      "name": "linux-gcc-arm64",
+      "displayName": "Linux ARM64 / GCC 14+ (Axiontela SOURCE mode)",
+      "inherits": "linux-gcc",
+      "cacheVariables": { "COGNORYTA_AXIONTELA_MODE": "SOURCE" }
+    },
+    {
+      "name": "linux-clang-asan",
+      "displayName": "Linux / Clang / ASan + UBSan",
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++", "CMAKE_C_COMPILER": "clang", "COGNORYTA_ENABLE_SANITIZERS": "ON",
+                          "COGNORYTA_AXIONTELA_MODE": "SOURCE", "COGNORYTA_BUILD_BENCHMARKS": "OFF" }
+    },
+    {
+      "name": "linux-clang-tsan",
+      "displayName": "Linux / Clang / ThreadSanitizer",
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++", "CMAKE_C_COMPILER": "clang", "COGNORYTA_ENABLE_TSAN": "ON",
+                          "COGNORYTA_AXIONTELA_MODE": "SOURCE", "COGNORYTA_BUILD_BENCHMARKS": "OFF" }
+    },
+    {
+      "name": "macos-clang",
+      "displayName": "macOS arm64 / Apple Clang",
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++", "CMAKE_C_COMPILER": "clang", "CMAKE_OSX_ARCHITECTURES": "arm64" }
+    },
+    {
+      "name": "macos-clang-x64",
+      "displayName": "macOS x86_64 / Apple Clang (Axiontela SOURCE mode)",
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++", "CMAKE_C_COMPILER": "clang", "CMAKE_OSX_ARCHITECTURES": "x86_64",
+                          "COGNORYTA_AXIONTELA_MODE": "SOURCE" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "windows-msvc-debug", "configurePreset": "windows-msvc", "configuration": "Debug" },
+    { "name": "windows-msvc-release", "configurePreset": "windows-msvc", "configuration": "Release" },
+    { "name": "windows-msvc-shared-debug", "configurePreset": "windows-msvc-shared", "configuration": "Debug" },
+    { "name": "windows-msvc-shared-release", "configurePreset": "windows-msvc-shared", "configuration": "Release" },
+    { "name": "windows-msvc-asan-debug", "configurePreset": "windows-msvc-asan", "configuration": "Debug" },
+    { "name": "windows-msvc-arm64-release", "configurePreset": "windows-msvc-arm64", "configuration": "Release" },
+    { "name": "windows-msvc-source-debug", "configurePreset": "windows-msvc-source", "configuration": "Debug" },
+    { "name": "linux-gcc-debug", "configurePreset": "linux-gcc", "configuration": "Debug" },
+    { "name": "linux-gcc-release", "configurePreset": "linux-gcc", "configuration": "Release" },
+    { "name": "linux-gcc-shared-release", "configurePreset": "linux-gcc-shared", "configuration": "Release" },
+    { "name": "linux-gcc-arm64-release", "configurePreset": "linux-gcc-arm64", "configuration": "Release" },
+    { "name": "linux-clang-asan-debug", "configurePreset": "linux-clang-asan", "configuration": "Debug" },
+    { "name": "linux-clang-tsan-debug", "configurePreset": "linux-clang-tsan", "configuration": "Debug" },
+    { "name": "macos-clang-debug", "configurePreset": "macos-clang", "configuration": "Debug" },
+    { "name": "macos-clang-release", "configurePreset": "macos-clang", "configuration": "Release" },
+    { "name": "macos-clang-x64-release", "configurePreset": "macos-clang-x64", "configuration": "Release" }
+  ],
+  "testPresets": [
+    { "name": "windows-msvc-debug", "configurePreset": "windows-msvc", "configuration": "Debug", "output": { "outputOnFailure": true } },
+    { "name": "windows-msvc-release", "configurePreset": "windows-msvc", "configuration": "Release", "output": { "outputOnFailure": true } },
+    { "name": "windows-msvc-shared-debug", "configurePreset": "windows-msvc-shared", "configuration": "Debug", "output": { "outputOnFailure": true } },
+    { "name": "windows-msvc-shared-release", "configurePreset": "windows-msvc-shared", "configuration": "Release", "output": { "outputOnFailure": true } },
+    { "name": "windows-msvc-asan-debug", "configurePreset": "windows-msvc-asan", "configuration": "Debug", "output": { "outputOnFailure": true } },
+    { "name": "windows-msvc-arm64-release", "configurePreset": "windows-msvc-arm64", "configuration": "Release", "output": { "outputOnFailure": true } },
+    { "name": "linux-gcc-debug", "configurePreset": "linux-gcc", "configuration": "Debug", "output": { "outputOnFailure": true } },
+    { "name": "linux-gcc-release", "configurePreset": "linux-gcc", "configuration": "Release", "output": { "outputOnFailure": true } },
+    { "name": "linux-gcc-shared-release", "configurePreset": "linux-gcc-shared", "configuration": "Release", "output": { "outputOnFailure": true } },
+    { "name": "linux-gcc-arm64-release", "configurePreset": "linux-gcc-arm64", "configuration": "Release", "output": { "outputOnFailure": true } },
+    { "name": "linux-clang-asan-debug", "configurePreset": "linux-clang-asan", "configuration": "Debug", "output": { "outputOnFailure": true } },
+    { "name": "linux-clang-tsan-debug", "configurePreset": "linux-clang-tsan", "configuration": "Debug", "output": { "outputOnFailure": true } },
+    { "name": "macos-clang-debug", "configurePreset": "macos-clang", "configuration": "Debug", "output": { "outputOnFailure": true } },
+    { "name": "macos-clang-release", "configurePreset": "macos-clang", "configuration": "Release", "output": { "outputOnFailure": true } },
+    { "name": "macos-clang-x64-release", "configurePreset": "macos-clang-x64", "configuration": "Release", "output": { "outputOnFailure": true } }
+  ]
+}

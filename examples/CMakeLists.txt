@@ -1,0 +1,33 @@
+# Cognoryta 예제 — 모두 headless (콘솔 출력). 서로 다른 분야에서 같은 SDK 를 쓰는 것을 보인다.
+# 각 예제는 결과를 스스로 확인하고 실패하면 종료 코드 1 — ctest 라벨 "example" 로 함께 돌린다.
+# 실제 장비 · 센서 · 이동 계획 대신 모의 (mock) 인터페이스를 쓴다 — 예제의 목적은 행동 관리 구조이지 하드웨어 제어가 아니다.
+#
+# cognoryta_add_example(<이름> <파일> MODULES <모듈...>)
+function(cognoryta_add_example name file)
+    cmake_parse_arguments(E "" "" "MODULES" ${ARGN})
+    foreach(m IN LISTS E_MODULES)
+        if(NOT TARGET Cognoryta${m})
+            message(STATUS "Cognoryta example ${name}: skipped (module ${m} disabled)")
+            return()
+        endif()
+    endforeach()
+    set(t cognoryta_example_${name})
+    add_executable(${t} ${file})
+    foreach(m IN LISTS E_MODULES)
+        target_link_libraries(${t} PRIVATE Cognoryta::${m})
+    endforeach()
+    target_link_libraries(${t} PRIVATE cognoryta_warnings)
+    if(COGNORYTA_BUILD_TESTS)
+        add_test(NAME Example_${name} COMMAND ${t})
+        set_tests_properties(Example_${name} PROPERTIES LABELS "example")
+    endif()
+endfunction()
+
+cognoryta_add_example(game_ai game_ai/main.cpp MODULES Agent BehaviorTree StateMachine)
+cognoryta_add_example(industrial_control industrial_control/main.cpp MODULES Agent StateMachine)
+cognoryta_add_example(workflow workflow/main.cpp MODULES Agent BehaviorTree)
+cognoryta_add_example(robotics robotics/main.cpp MODULES Agent StateMachine BehaviorTree)
+if(TARGET CognorytaCAPI)
+    enable_language(C)
+    cognoryta_add_example(c_abi c_abi/main.c MODULES CAPI)
+endif()

@@ -1,0 +1,11 @@
+#pragma once
+// 생성 파일 (cmake/Version.hpp.in) — 고치지 않는다.
+// SDK 버전 (SemVer) 과 C++ ABI 태그. C ABI 버전은 capi/cognoryta.h 에서 따로 관리한다 (ABI_POLICY.md).
+#define COGNORYTA_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+#define COGNORYTA_VERSION_MINOR @PROJECT_VERSION_MINOR@
+#define COGNORYTA_VERSION_PATCH @PROJECT_VERSION_PATCH@
+#define COGNORYTA_VERSION_STRING "@PROJECT_VERSION@"
+#define COGNORYTA_GIT_COMMIT "@COGNORYTA_GIT_COMMIT@"
+// C++ ABI 인라인 네임스페이스 — 0.x 는 MINOR 마다 ABI 가 바뀔 수 있다. 서로 다른 MINOR 를 한 프로세스에 링크하면
+// 심볼이 달라 링크 오류로 드러난다 (조용히 섞이지 않는다).
+#define COGNORYTA_ABI_NAMESPACE abi_v@PROJECT_VERSION_MAJOR@_@PROJECT_VERSION_MINOR@

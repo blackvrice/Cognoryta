@@ -1,0 +1,205 @@
+name: CI
+
+# 실제로 돌린 작업의 결과만 보고한다 — 러너가 없는 조합은 matrix 에서 빠지거나 실패로 남는다 (성공으로 표시하지 않는다).
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+env:
+  AXIONTELA_REF: v0.1.0 # SOURCE 모드 작업 (ARM64 · 새니타이저 · 공유) 용 — axiontela.lock.json 의 버전과 같아야 한다
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Module dependency / cycle check
+        run: cmake -P tools/check_module_deps.cmake
+
+  build:
+    name: ${{ matrix.preset }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # PACKAGE 모드 (잠금 파일의 Axiontela 릴리스, SHA-256 검증) — 바이너리 패키지 · 소비자 시험까지
+          - { os: windows-2022,     preset: windows-msvc,       platform: windows-x64-msvc,       package: true }
+          - { os: ubuntu-24.04,     preset: linux-gcc,          platform: linux-x64-gnu,          package: true, cc: gcc-14, cxx: g++-14 }
+          - { os: macos-15,         preset: macos-clang,        platform: macos-arm64-appleclang, package: true }
+          # Axiontela 패키지가 없는 조합 — SOURCE 모드 (고정 태그), 빌드 · 시험만
+          - { os: windows-11-arm,   preset: windows-msvc-arm64, platform: windows-arm64-msvc,     axsource: true }
+          - { os: ubuntu-24.04-arm, preset: linux-gcc-arm64,    platform: linux-arm64-gnu,        axsource: true, cc: gcc-14, cxx: g++-14 }
+          - { os: macos-13,         preset: macos-clang-x64,    platform: macos-x64-appleclang,   axsource: true }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        if: matrix.axsource
+        with:
+          repository: blackvrice/Axiontela
+          ref: ${{ env.AXIONTELA_REF }}
+          path: _axiontela
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+        with:
+          arch: ${{ contains(matrix.preset, 'arm64') && 'arm64' || 'x64' }}
+      - name: Install toolchain (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 ninja-build gcc-14 g++-14
+      - name: Install Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+      - name: Configure
+        shell: bash
+        run: |
+          extra="-DCOGNORYTA_INSTALL=ON -DCOGNORYTA_BUILD_EXAMPLES=ON -DCOGNORYTA_GIT_COMMIT=${{ github.sha }}"
+          if [ -n "${{ matrix.cxx }}" ]; then extra="$extra -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}"; fi
+          if [ "${{ matrix.axsource }}" = "true" ]; then extra="$extra -DCOGNORYTA_AXIONTELA_MODE=SOURCE -DCOGNORYTA_AXIONTELA_SOURCE_DIR=${{ github.workspace }}/_axiontela"; fi
+          cmake --preset ${{ matrix.preset }} $extra
+      - name: Build Debug
+        run: cmake --build build/${{ matrix.preset }} --config Debug
+      - name: Test Debug
+        run: ctest --test-dir build/${{ matrix.preset }} -C Debug --output-on-failure
+      - name: Build Release
+        run: cmake --build build/${{ matrix.preset }} --config Release
+      - name: Test Release
+        run: ctest --test-dir build/${{ matrix.preset }} -C Release --output-on-failure
+      - name: Benchmark (quick, Release)
+        shell: bash
+        run: |
+          exe=$(find build/${{ matrix.preset }}/bin -name 'cognoryta_bench*' -path '*Release*' -type f | head -1)
+          if [ -n "$exe" ]; then "$exe" --quick --json bench-${{ matrix.platform }}.json; fi
+      - name: Package
+        if: matrix.package
+        run: cmake -DBUILD_DIR=build/${{ matrix.preset }} -DPLATFORM=${{ matrix.platform }} -DOUT_DIR=dist -P tools/package.cmake
+      - name: Consumer test (installed package, separate project)
+        if: matrix.package
+        run: cmake -DBUILD_DIR=build/${{ matrix.preset }} -DCONFIG=Release -P tools/test_consumer.cmake
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.preset }}
+          if-no-files-found: ignore
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.sha256
+            bench-*.json
+
+  shared:
+    name: ${{ matrix.preset }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, preset: windows-msvc-shared }
+          - { os: ubuntu-24.04, preset: linux-gcc-shared, cc: gcc-14, cxx: g++-14 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: Install toolchain (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 ninja-build gcc-14 g++-14
+      - name: Configure
+        shell: bash
+        run: |
+          extra=""
+          if [ -n "${{ matrix.cxx }}" ]; then extra="-DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}"; fi
+          cmake --preset ${{ matrix.preset }} $extra
+      - run: cmake --build build/${{ matrix.preset }} --config Release
+      - run: ctest --test-dir build/${{ matrix.preset }} -C Release --output-on-failure
+
+  sanitizers:
+    name: ${{ matrix.preset }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, preset: linux-clang-asan }   # ASan + UBSan + LeakSanitizer
+          - { os: ubuntu-24.04, preset: linux-clang-tsan }   # ThreadSanitizer
+          - { os: windows-2022, preset: windows-msvc-asan }  # MSVC ASan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        if: runner.os == 'Linux'
+        with:
+          repository: blackvrice/Axiontela
+          ref: ${{ env.AXIONTELA_REF }}
+          path: _axiontela
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: Install toolchain (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 ninja-build clang-19 libclang-rt-19-dev
+      - name: Configure
+        shell: bash
+        run: |
+          extra=""
+          if [ "${{ runner.os }}" = "Linux" ]; then extra="-DCMAKE_C_COMPILER=clang-19 -DCMAKE_CXX_COMPILER=clang++-19 -DCOGNORYTA_AXIONTELA_SOURCE_DIR=${{ github.workspace }}/_axiontela"; fi
+          cmake --preset ${{ matrix.preset }} $extra
+      - run: cmake --build build/${{ matrix.preset }} --config Debug
+      - name: Test
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+          TSAN_OPTIONS: halt_on_error=1
+        run: ctest --test-dir build/${{ matrix.preset }} -C Debug --output-on-failure
+
+  fuzz:
+    # libFuzzer: 신뢰할 수 없는 BT · FSM 정의 (빌더 명령열) → 검증 → 실행 — 정해진 시간 동안 충돌 · 새니타이저 오류가 없어야 한다
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: blackvrice/Axiontela
+          ref: ${{ env.AXIONTELA_REF }}
+          path: _axiontela
+      - run: sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 ninja-build clang-19 libclang-rt-19-dev
+      - name: Configure
+        run: >
+          cmake --preset linux-clang-asan -DCMAKE_C_COMPILER=clang-19 -DCMAKE_CXX_COMPILER=clang++-19
+          -DCOGNORYTA_AXIONTELA_SOURCE_DIR=${{ github.workspace }}/_axiontela -DCOGNORYTA_BUILD_FUZZERS=ON
+      - run: cmake --build build/linux-clang-asan --config Debug --target cognoryta_fuzz_builder
+      - name: Fuzz 120 s
+        run: |
+          mkdir -p corpus
+          build/linux-clang-asan/bin/Debug/cognoryta_fuzz_builder corpus -max_total_time=120 -max_len=4096
+
+  release:
+    # 태그 v* — build 작업의 패키지를 GitHub Release 에 올린다
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [lint, build, shared, sanitizers]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: results-*
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/*.zip
+            artifacts/*.tar.gz
+            artifacts/*.sha256
