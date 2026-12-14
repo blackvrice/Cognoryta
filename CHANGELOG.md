@@ -12,7 +12,7 @@
 - EventBus(우선순위 · 지연 · 취소 · 이력 · 재귀 깊이 · 큐 상한); `TickContext` · `CommandBuffer` · `Executor`.
 - Condition(비교 · 범위 · 논리 · 시간 · 이벤트 · 사용자 함수, 평탄 프로그램).
 - Action 수명(Initialize → Validate → Start → Update → 끝 → Cleanup) · 재시도 · 제한 시간 · 취소 · 정지/재개 · 중단 불가 · 스레드 지정 · 보상 · 비동기 · 인스턴스 재사용.
-- FSM: 이벤트 · 조건 · 시간 · 활동 완료 전이, 우선순위, 내부/자기 전이, 모든 상태 전이, 검증, 무한 전이 방지, 스냅샷/복원.
+- FSM: 이벤트 · 조건 · 시간 · 활동 완료 전이, 우선순위, 내부/자기 전이, 모든 상태 전이, 검증, 무한 전이 방지, 스냅샷/복원, 전이 고르는 순서(`TransitionOrder::StateFirst` · `Unified`).
 - Behavior Tree: Sequence · Selector · Reactive Sequence/Selector · Parallel · Inverter · Succeeder · Failer · Repeat · Retry · Timeout · Condition · Action · Wait; 정의 공유, 검증, JSON.
 - World(Agent 수명 · 일괄 생성/제거 · 그룹 · 정지/재개 · 갱신 주기 · 우선순위 · 이벤트 · 스냅샷 · 상태 해시) · Scheduler(병렬 · 결정론 · 상한 · 시간 예산 · 지연 통계).
 - Trace(링 버퍼 · JSON) · Profiling(지연 백분위).

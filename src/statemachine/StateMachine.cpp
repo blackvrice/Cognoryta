@@ -58,6 +58,11 @@ StateMachineBuilder& StateMachineBuilder::initial(Name id) {
     return *this;
 }
 
+StateMachineBuilder& StateMachineBuilder::transitionOrder(TransitionOrder order) {
+    m_order = order;
+    return *this;
+}
+
 StateMachineBuilder& StateMachineBuilder::maxTransitionsPerTick(u32 n) {
     m_maxTransitions = n == 0 ? 1 : n;
     return *this;
@@ -243,6 +248,7 @@ Result<std::shared_ptr<const StateMachineDefinition>> StateMachineBuilder::build
     auto def = std::make_shared<StateMachineDefinition>();
     def->m_name = m_name;
     def->m_maxTransitions = m_maxTransitions;
+    def->m_order = m_order;
     std::unordered_map<Name, u32> index;
     for (u32 i = 0; i < m_states.size(); ++i) {
         index.emplace(m_states[i].id, i);
@@ -418,6 +424,30 @@ bool StateMachine::transitionEnabled(const TickContext& ctx, const StateMachineD
 
 std::optional<u32> StateMachine::select(const TickContext& ctx, Name event, bool eventPhase) const {
     const Name ev = eventPhase ? event : Name{};
+    const auto& transitions = m_def->transitions();
+    const std::vector<u32>& own = m_def->states()[m_current].transitions;
+    const std::vector<u32>& any = m_def->anyStateTransitions();
+    if (m_def->transitionOrder() == TransitionOrder::Unified) {
+        // 두 목록 모두 (우선순위 내림, 선언 순) 으로 정렬되어 있다 → 병합하며 처음 참인 것
+        usize a = 0;
+        usize b = 0;
+        while (a < own.size() || b < any.size()) {
+            u32 i = 0;
+            if (b >= any.size()) {
+                i = own[a++];
+            } else if (a >= own.size()) {
+                i = any[b++];
+            } else {
+                const i32 pa = transitions[own[a]].desc.priority;
+                const i32 pb = transitions[any[b]].desc.priority;
+                i = (pa > pb || (pa == pb && own[a] < any[b])) ? own[a++] : any[b++];
+            }
+            if (transitionEnabled(ctx, transitions[i], ev)) {
+                return i;
+            }
+        }
+        return std::nullopt;
+    }
     std::optional<u32> best;
     for (u32 i : m_def->states()[m_current].transitions) {
         if (transitionEnabled(ctx, m_def->transitions()[i], ev)) {

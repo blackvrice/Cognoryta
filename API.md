@@ -39,13 +39,20 @@ b.state({.id = "Closed"_n}).state({.id = "Open"_n, .activity = "Hold"_n, .onEnte
  .onCondition(from, to, condition, priority)
  .onTimeout("Open"_n, "Closed"_n, 2s)
  .onSuccess(from, to) .onFailure(from, to) .onFinished(from, to)   // 상태 활동(Action) 완료
- .transition({...});                       // Internal · Self · 모든 상태에서(from = Name{}) 전이
+ .transition({...})                        // Internal · Self · 모든 상태에서(from = Name{}) 전이
+ .maxTransitionsPerTick(16)                 // tick 당 전이 상한 (무한 전이 방지)
+ .transitionOrder(TransitionOrder::Unified); // 조건 전이 고르는 순서 (아래)
 ValidationReport r = b.validate(&registry); // 도달 불가 · 초기 상태 · 중복 · 모호한 전이 · 알 수 없는 Action
 auto def = b.build(&registry);              // Result<shared_ptr<const StateMachineDefinition>>
 StateMachine fsm(def.value(), registry);    // Behavior
 fsm.currentState(); fsm.dispatchEvent("Push"_n); fsm.forceState(ctx, "Open"_n);
 fsm.snapshot(now); fsm.restore(snapshot, now);
 ```
+
+전이 고르는 순서 (`TransitionOrder`, C++ 만 — C ABI 는 기본값):
+- `StateFirst` (기본): 지금 상태의 전이를 (우선순위 내림 → 선언 순) 먼저 보고, 모든 상태 전이는 우선순위가 **더 높을 때만** 이긴다.
+- `Unified`: 두 목록을 한 목록처럼 (우선순위 내림 → 선언 순) 평가해 처음 참인 전이. guard 를 이 순서대로 부르므로 guard 의 부작용 ·
+  난수 소비 순서가 정의 순서를 따른다 (외부 엔진의 기존 FSM 의미를 그대로 옮길 때).
 
 ## BehaviorTree — `Cognoryta::BehaviorTree`
 

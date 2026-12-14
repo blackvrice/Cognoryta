@@ -130,6 +130,70 @@ TEST_CASE("FSM: priority, any-state transitions and internal transitions") {
     CHECK(fsm.transitionCount() == n);
 }
 
+TEST_CASE("FSM: transition order — StateFirst vs Unified") {
+    // 같은 우선순위의 지금 상태 전이와 어느 상태 전이, 그리고 더 낮은 우선순위의 지금 상태 전이.
+    // guard 가 불린 순서를 기록해 평가 순서까지 확인한다.
+    auto build = [](TransitionOrder order, std::vector<int>& calls) {
+        StateMachineBuilder b("Order"_n);
+        b.state({.id = "A"_n}).state({.id = "Any"_n}).state({.id = "Own"_n}).state({.id = "Low"_n});
+        b.initial("A"_n).transitionOrder(order).maxTransitionsPerTick(1);
+        auto g = [&calls](int id) {
+            return Condition::custom("g"_n, [&calls, id](const TickContext&) {
+                calls.push_back(id);
+                return true;
+            });
+        };
+        b.onCondition(Name{}, "Any"_n, g(1), 3); // 선언 #0 — 어느 상태
+        b.onCondition("A"_n, "Own"_n, g(2), 3);  // 선언 #1 — 같은 우선순위
+        b.onCondition("A"_n, "Low"_n, g(3), 0);
+        return b.build();
+    };
+    Env e;
+    {
+        std::vector<int> calls;
+        auto def = build(TransitionOrder::StateFirst, calls);
+        REQUIRE(def);
+        CHECK((*def)->transitionOrder() == TransitionOrder::StateFirst);
+        StateMachine fsm(*def);
+        fsm.tick(e.at(0s));
+        CHECK(fsm.currentState() == "Own"_n); // 동점이면 지금 상태의 전이
+        CHECK(calls == std::vector<int>{2});
+    }
+    {
+        std::vector<int> calls;
+        auto def = build(TransitionOrder::Unified, calls);
+        REQUIRE(def);
+        StateMachine fsm(*def);
+        fsm.tick(e.at(0s));
+        CHECK(fsm.currentState() == "Any"_n); // 동점이면 먼저 선언된 것
+        CHECK(calls == std::vector<int>{1});
+    }
+    {
+        // Unified: 거짓인 guard 는 (우선순위 내림, 선언 순) 으로 모두 평가된 뒤 다음으로 넘어간다
+        std::vector<int> calls;
+        StateMachineBuilder b("Order2"_n);
+        b.state({.id = "A"_n}).state({.id = "B"_n}).state({.id = "C"_n});
+        b.initial("A"_n).transitionOrder(TransitionOrder::Unified);
+        auto g = [&calls](int id, bool v) {
+            return Condition::custom("g"_n, [&calls, id, v](const TickContext&) {
+                calls.push_back(id);
+                return v;
+            });
+        };
+        b.onCondition("A"_n, "B"_n, g(1, false), 1);
+        b.onCondition(Name{}, "B"_n, g(2, false), 2);
+        b.onCondition("A"_n, "C"_n, g(3, true), 0);
+        b.onCondition(Name{}, "C"_n, g(4, true), 0);
+        auto def = b.build();
+        REQUIRE(def);
+        StateMachine fsm(*def);
+        fsm.tick(e.at(0s));
+        CHECK(fsm.currentState() == "C"_n);
+        CHECK(calls.size() >= 3);
+        CHECK(std::vector<int>(calls.begin(), calls.begin() + 3) == std::vector<int>{2, 1, 3});
+    }
+}
+
 TEST_CASE("FSM: infinite transition loop is cut per tick") {
     Env e;
     StateMachineBuilder b;

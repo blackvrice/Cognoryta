@@ -69,6 +69,13 @@ enum class TransitionTrigger : u8 {
 };
 enum class TransitionKind : u8 { External = 0, Internal };
 
+// 조건 전이를 고르는 순서
+//   StateFirst  지금 상태의 전이 (우선순위 → 선언 순) 를 먼저 보고, 어느 상태 전이는 그보다 우선순위가 높을 때만 이긴다
+//               (기본 — 동점이면 지금 상태의 전이)
+//   Unified     지금 상태의 전이와 어느 상태 전이를 한 목록으로 (우선순위 내림 → 선언 순) 평가해 처음 참인 것
+//               (guard 를 이 순서대로 평가한다 — 부작용 · 난수 소비 순서가 정의 순서를 따른다)
+enum class TransitionOrder : u8 { StateFirst = 0, Unified };
+
 struct TransitionDesc {
     Name from;          // 무효 Name = 어느 상태에서나
     Name to;
@@ -98,6 +105,7 @@ public:
     StateMachineBuilder& transition(TransitionDesc desc);
     StateMachineBuilder& initial(Name id);
     StateMachineBuilder& maxTransitionsPerTick(u32 n);
+    StateMachineBuilder& transitionOrder(TransitionOrder order);
 
     StateMachineBuilder& onCondition(Name from, Name to, Condition guard, i32 priority = 0);
     StateMachineBuilder& onEvent(Name from, Name to, Name event, Condition guard = {}, i32 priority = 0);
@@ -116,6 +124,7 @@ private:
     std::vector<TransitionDesc> m_transitions;
     Name m_initial;
     u32 m_maxTransitions = 16;
+    TransitionOrder m_order = TransitionOrder::StateFirst;
 };
 
 class StateMachineDefinition {
@@ -138,6 +147,7 @@ public:
     [[nodiscard]] const std::vector<u32>& anyStateTransitions() const noexcept { return m_any; }
     [[nodiscard]] u32 initialState() const noexcept { return m_initial; }
     [[nodiscard]] u32 maxTransitionsPerTick() const noexcept { return m_maxTransitions; }
+    [[nodiscard]] TransitionOrder transitionOrder() const noexcept { return m_order; }
     [[nodiscard]] std::optional<u32> findState(Name id) const noexcept;
 
 private:
@@ -148,6 +158,7 @@ private:
     std::vector<u32> m_any;
     u32 m_initial = 0;
     u32 m_maxTransitions = 16;
+    TransitionOrder m_order = TransitionOrder::StateFirst;
 };
 
 // 저장 · 복원 가능한 실행 상태. 활동 Action 의 진행은 저장하지 않는다 — 복원하면 현재 상태의 활동이 처음부터 다시 시작된다.
