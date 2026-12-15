@@ -23,28 +23,28 @@
 | 18 | Unit Test | TESTED | ctest 16개 (Debug · Release) |
 | 19 | Integration Test | TESTED | `AgentIntegration` · 소비자 시험. 다른 SDK와의 통합 시험은 해당 Adapter와 함께 TODO |
 | 20 | Stress Test · Benchmark | TESTED | `Stress` 시험, `cognoryta_bench` 전체 실행 결과 PERFORMANCE.md |
-| 21 | 메모리 · 동시성 검토 | 부분 | MSVC ASan 전체 ctest 통과, fuzz 90초 통과, 병렬=직렬 해시 시험. **TSan · UBSan · LeakSanitizer: BLOCKED**(로컬 Linux 없음, CI 작업 작성) |
-| 22 | 멀티플랫폼 CI | IMPLEMENTED, **미실행** | `.github/workflows/ci.yml` — 저장소에 아직 올리지 않아 실행 결과 없음 |
+| 21 | 메모리 · 동시성 검토 | TESTED | 로컬: MSVC ASan, fuzz 90초. CI ([실행](https://github.com/blackvrice/Cognoryta/actions/runs/49550204601)): Clang 19 ASan + UBSan + LeakSanitizer, TSan, MSVC ASan 전체 ctest 통과, libFuzzer 120초 (ASan) 충돌 없음. 병렬=직렬 해시 시험 |
+| 22 | 멀티플랫폼 CI | TESTED (macOS 제외) | [실행](https://github.com/blackvrice/Cognoryta/actions/runs/49550204601): Windows x64 · ARM64 · 공유 · ASan, Linux GCC 14 x64 · ARM64 · 공유, Clang ASan/UBSan · TSan, fuzz, lint 통과. **macOS (arm64 · x64): 러너 대기로 결과 없음** |
 | 23 | 바이너리 패키지 생성 | VERIFIED (windows-x64-msvc) | `dist/Cognoryta-0.1.0-windows-x64-msvc.zip` + `.sha256`, SBOM, 체크섬 |
 | 24 | 외부 패키지 소비 프로젝트 | VERIFIED (windows-x64-msvc) | `tools/test_consumer.cmake` Debug · Release 통과, 압축을 푼 zip만으로 빌드 · 실행 통과(함께 넣은 Axiontela로 링크) |
 | 25 | 범용 활용 예제 | VERIFIED | 5개 예제 실행 · 자체 확인 (ctest `Example_*`) |
 | 26 | 문서 · API 검토 | IMPLEMENTED | README · ARCHITECTURE · API · ABI_POLICY · DEPENDENCIES · INTEGRATION · PACKAGING · PERFORMANCE · TEST_STRATEGY · SECURITY · ROADMAP · CHANGELOG · AGENTS |
-| 27 | 0.1.0 Release 준비 | BLOCKED | git 저장소 미초기화 · 원격 저장소에 올리지 않음 · CI 미실행. 태그 · 릴리스는 사용자 결정 |
+| 27 | 0.1.0 Release | 게시 (windows-x64-msvc) | https://github.com/blackvrice/Cognoryta/releases/tag/v0.1.0 — 태그 커밋 8e8fcf9. 그 뒤 main 의 이식성 수정 (헤더 · 빌드 설정, Windows ABI 같음) 은 다음 판에 |
 
 ## 완료 조건 (명세 50장)
 
 | 조건 | 상태 |
 |---|---|
 | 독립 SDK 빌드 · Agent · Blackboard · Condition · Action · FSM · BT · 비동기/취소 · Event · Scheduler · 예산/제한 시간 · C ABI · Unit/Integration Test · Benchmark | 충족 (Windows x64) |
-| 메모리 · 동시성 문제 검토 | 부분 (ASan · fuzz만, TSan 미실행) |
-| Windows / Linux / macOS CI 결과 확인 | **BLOCKED** — Windows만 로컬 확인, CI 미실행 |
-| x64 및 ARM64 빌드 검증 | **BLOCKED** — x64만. ARM64 프리셋 · CI 작업만 작성 |
+| 메모리 · 동시성 문제 검토 | 충족 (ASan · UBSan · LSan · TSan · MSVC ASan · fuzz — CI) |
+| Windows / Linux / macOS CI 결과 확인 | Windows · Linux 충족 (CI). **macOS: 미확인** (러너 대기) |
+| x64 및 ARM64 빌드 검증 | 충족 — Windows ARM64 (MSVC) · Linux ARM64 (GCC 14) 빌드 · 시험 통과 (CI, Axiontela SOURCE 모드). macOS arm64 미확인 |
 | Debug / Release 빌드 검증 | 충족 (Windows x64) |
 | 바이너리 패키지 생성 · find_package 소비자 빌드 | 충족 (windows-x64-msvc) |
 | SDK 순환 의존성 없음 · Sandbox 독립성 | 충족 (`ModuleDependencies` 시험: 다른 SDK 헤더 없음, Sandbox 코드 없음) |
 | 게임 이외의 활용 예제 | 충족 (산업 · 업무 · 로봇 · 서버) |
 | 공개 API 문서 · 로드맵 · 체크리스트 | 충족 |
-| GitHub Release 배포 가능 상태 | **BLOCKED** — CI 미실행, 다른 플랫폼 패키지 없음 |
+| GitHub Release 배포 가능 상태 | 충족 (windows-x64-msvc 게시). Linux 패키지: **BLOCKED** — Axiontela 0.1.0 Linux 패키지가 -fPIC 아님 (cognoryta_c .so 링크 불가). macOS 패키지: 미확인 |
 
 ## 알려진 문제
 

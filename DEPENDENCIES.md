@@ -19,6 +19,10 @@
 
 잠금 파일에 있는 패키지: windows-x64-msvc · linux-x64-gnu · macos-arm64-appleclang.
 
+**알려진 문제 — Axiontela 0.1.0 Linux 패키지.** 정적 lib 가 -fPIC 없이 빌드되어 (Axiontela 는 공유 빌드일 때만 PIC) Cognoryta 의 `cognoryta_c`
+(.so) · 공유 빌드에 링크할 수 없다 (`R_X86_64_TPOFF32 … can not be used when making a shared object`). CI 의 Linux 작업은 Axiontela 를
+`SOURCE` 로 빌드한다 (Cognoryta 가 `CMAKE_POSITION_INDEPENDENT_CODE ON`). Cognoryta Linux 패키지는 Axiontela 가 PIC 패키지를 낼 때까지 없다.
+
 ## Axiontela에서 쓰지 않은 것과 이유
 
 | Axiontela 기능 | 결정 |

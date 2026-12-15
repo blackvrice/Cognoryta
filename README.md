@@ -15,8 +15,9 @@ headless로 동작하며 게임 AI, 로봇, 산업 장비, 업무 자동화, 서
   그 밖의 외부 라이브러리는 쓰지 않습니다(시험 전용 doctest만 포함).
 - 라이선스: MIT
 
-> **검증 범위.** 실제로 빌드하고 시험한 환경은 **Windows 11 x64 / MSVC 19.44** 하나뿐입니다(Debug · Release · ASan).
-> Linux, macOS, ARM64 프리셋과 GitHub Actions 작업은 작성만 했고 아직 실행하지 않았습니다.
+> **검증 범위.** 로컬: **Windows 11 x64 / MSVC 19.44** (Debug · Release · ASan). GitHub Actions: Windows x64 · ARM64, Linux GCC 14
+> x64 · ARM64, Clang 19 ASan/UBSan · TSan, fuzz 통과. **macOS 는 아직 결과가 없습니다.** 바이너리 패키지는 windows-x64-msvc 만 있습니다
+> ([v0.1.0 릴리스](https://github.com/blackvrice/Cognoryta/releases/tag/v0.1.0)).
 > 상태는 [DEVELOPMENT_CHECKLIST.md](DEVELOPMENT_CHECKLIST.md)에 있습니다.
 
 > **안전.** Cognoryta의 판단을 하드웨어 안전 인터록이나 독립적인 비상 정지 시스템의 대체물로 쓰지 마세요([SECURITY.md](SECURITY.md)).
@@ -77,7 +78,7 @@ cognoryta_agent_id a; cognoryta_agent_create(w, NULL, NULL, NULL, &a);
 .\build.cmd ctest --test-dir build/windows-msvc -C Release
 ```
 
-Linux / macOS: `cmake --preset linux-gcc` · `cmake --preset macos-clang`(미검증). 프리셋 목록은 [CMakePresets.json](CMakePresets.json).
+Linux / macOS: `cmake --preset linux-gcc` · `cmake --preset macos-clang`(macOS 미검증). 프리셋 목록은 [CMakePresets.json](CMakePresets.json).
 Axiontela는 기본적으로 잠금 파일([axiontela.lock.json](axiontela.lock.json))의 바이너리 패키지를 SHA-256으로 검증해 받습니다([DEPENDENCIES.md](DEPENDENCIES.md)).
 
 주요 옵션: `COGNORYTA_BUILD_TESTS` · `_EXAMPLES` · `_BENCHMARKS` · `_SHARED`, `COGNORYTA_ENABLE_CAPI` · `_STATEMACHINE` · `_BEHAVIORTREE` · `_MULTITHREADING` · `_PROFILING` · `_DEBUG_TRACE` · `_SANITIZERS` · `_LTO`.

@@ -2,7 +2,17 @@
 
 형식: [Keep a Changelog](https://keepachangelog.com/), 버전: [SemVer](https://semver.org/).
 
-## [0.1.0] — 미배포
+## [Unreleased]
+
+### 수정 (첫 CI 실행에서 발견)
+- `Blackboard`: `SetOptions` 기본 인수 (`= {}`) 를 감싸는 클래스 안에서 쓰면 GCC · Clang 이 거부 (CWG 1397) → 인수 없는 인라인 오버로드.
+  기존 함수의 맹글 이름은 같다 (Windows 0.1.0 lib 그대로 호환).
+- `Value.hpp`: GCC `-Wshadow` (열거자 `ValueType::Duration`) 를 그 선언에서만 끈다.
+- 빌드: GCC · Clang 에서 `-Wno-missing-field-initializers` (지정 초기화 API), 벤치의 전역 new/delete 교체에 대한 GCC 오탐 억제,
+  ASan/UBSan 에서 C 예제는 C++ 링커로.
+- CI: MSVC ASan 은 `detect_leaks` 없이, Linux x64 · 공유 작업은 Axiontela 를 소스로 (Axiontela Linux 패키지가 -fPIC 아님).
+
+## [0.1.0] — 2026-12-15
 
 처음 버전.
 
@@ -25,6 +35,6 @@
 - `manifest.json`의 `sharedCxx` 값이 따옴표 없이 쓰여 JSON이 깨지던 결함.
 
 ### 알려진 제약
-- 검증 환경은 Windows x64 MSVC 하나. 다른 플랫폼은 미검증.
+- 패키지는 windows-x64-msvc 하나. 게시 때 다른 플랫폼은 미검증이었다 (그 뒤 CI 결과는 [Unreleased] · DEVELOPMENT_CHECKLIST).
 - Agent 정지 중에도 실행 중 Action의 시뮬레이션 시각 제한 시간은 계속 흐릅니다.
 - 직렬화 형식 없음(스냅샷은 메모리 객체).
