@@ -43,6 +43,11 @@ using Clock = std::chrono::steady_clock;
 namespace {
 std::atomic<u64> g_allocs{0};
 } // namespace
+// GCC 는 교체한 전역 new/delete 의 malloc/free 짝을 인라인 뒤 "어긋난 해제" 로 잘못 본다 (-Wmismatched-new-delete 오탐)
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmismatched-new-delete"
+#endif
 void* operator new(std::size_t n) {
     g_allocs.fetch_add(1, std::memory_order_relaxed);
     if (void* p = std::malloc(n == 0 ? 1 : n)) {
@@ -56,6 +61,9 @@ void operator delete(void* p) noexcept {
 void operator delete(void* p, std::size_t) noexcept {
     std::free(p);
 }
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 namespace {
 
