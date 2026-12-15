@@ -30,4 +30,8 @@ cognoryta_add_example(robotics robotics/main.cpp MODULES Agent StateMachine Beha
 if(TARGET CognorytaCAPI)
     enable_language(C)
     cognoryta_add_example(c_abi c_abi/main.c MODULES CAPI)
+    if(COGNORYTA_ENABLE_SANITIZERS AND NOT MSVC AND TARGET cognoryta_example_c_abi)
+        # C 실행 파일이 UBSan 으로 만든 C++ .so (cognoryta_c) 를 링크하면 UBSan C++ 런타임 · libstdc++ 가 필요하다 → C++ 링커로
+        set_target_properties(cognoryta_example_c_abi PROPERTIES LINKER_LANGUAGE CXX)
+    endif()
 endif()
