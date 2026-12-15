@@ -35,7 +35,9 @@ jobs:
         include:
           # PACKAGE 모드 (잠금 파일의 Axiontela 릴리스, SHA-256 검증) — 바이너리 패키지 · 소비자 시험까지
           - { os: windows-2022,     preset: windows-msvc,       platform: windows-x64-msvc,       package: true }
-          - { os: ubuntu-24.04,     preset: linux-gcc,          platform: linux-x64-gnu,          package: true, cc: gcc-14, cxx: g++-14 }
+          # Linux x64: Axiontela Linux 패키지의 정적 lib 가 -fPIC 가 아니라 cognoryta_c (.so) 를 링크할 수 없다 → Axiontela 를 소스로,
+          # 패키지는 만들지 않는다 (패키지는 Axiontela 를 deps/ 에 함께 넣어야 한다 — Axiontela 가 PIC 패키지를 낼 때까지 BLOCKED)
+          - { os: ubuntu-24.04,     preset: linux-gcc,          platform: linux-x64-gnu,          axsource: true, cc: gcc-14, cxx: g++-14 }
           - { os: macos-15,         preset: macos-clang,        platform: macos-arm64-appleclang, package: true }
           # Axiontela 패키지가 없는 조합 — SOURCE 모드 (고정 태그), 빌드 · 시험만
           - { os: windows-11-arm,   preset: windows-msvc-arm64, platform: windows-arm64-msvc,     axsource: true }
