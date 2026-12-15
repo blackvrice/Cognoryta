@@ -32,6 +32,11 @@
 
 namespace cognoryta::inline COGNORYTA_ABI_NAMESPACE {
 
+// 열거자 Duration · Timestamp 는 같은 이름의 형식과 다른 이름공간 (ValueType::) 에 있다 — GCC -Wshadow 만 막는다
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wshadow"
+#endif
 enum class ValueType : u8 {
     None = 0,
     Bool,
@@ -49,6 +54,9 @@ enum class ValueType : u8 {
     Map,
     User,
 };
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 [[nodiscard]] const char* valueTypeName(ValueType t) noexcept;
 
 struct Vector3 {

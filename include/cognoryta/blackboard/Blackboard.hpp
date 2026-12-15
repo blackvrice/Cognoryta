@@ -29,6 +29,7 @@
 #include <memory>
 #include <optional>
 #include <type_traits>
+#include <utility>
 #include <shared_mutex>
 #include <span>
 #include <string>
@@ -82,11 +83,14 @@ public:
     struct SetOptions {
         Duration ttl{0}; // 0 = 만료 없음
     };
+    // SetOptions 를 받는 함수에는 기본 인수 (= {}) 대신 인수 없는 오버로드를 둔다 — 감싸는 클래스 안에서 중첩 집합체의 기본 멤버
+    // 초기화를 기본 인수로 쓰면 GCC · Clang 이 거부한다 (CWG 1397). 기본 인수를 지워도 기존 함수의 맹글 이름은 같다.
 
     // 여러 쓰기를 모아 한 번에 적용 (전부 검증 → 전부 적용 → 알림)
     class Batch {
     public:
-        Batch& set(Name key, Value value, SetOptions options = {});
+        Batch& set(Name key, Value value, SetOptions options);
+        Batch& set(Name key, Value value) { return set(key, std::move(value), SetOptions{}); }
         Batch& remove(Name key);
         [[nodiscard]] usize size() const noexcept { return m_ops.size(); }
 
@@ -124,13 +128,21 @@ public:
     [[nodiscard]] std::optional<ValueType> declaredType(Name key) const;
 
     // --- 쓰기 (로컬) ---
-    VoidResult set(Name key, Value value, SetOptions options = {});
+    VoidResult set(Name key, Value value, SetOptions options);
+    VoidResult set(Name key, Value value) { return set(key, std::move(value), SetOptions{}); }
     template <class T>
-    VoidResult set(const Key<T>& key, std::type_identity_t<T> value, SetOptions options = {}) {
+    VoidResult set(const Key<T>& key, std::type_identity_t<T> value, SetOptions options) {
         return set(key.name, Value(std::move(value)), options);
     }
+    template <class T>
+    VoidResult set(const Key<T>& key, std::type_identity_t<T> value) {
+        return set(key.name, Value(std::move(value)), SetOptions{});
+    }
     // 현재 값 (로컬) 이 expected 와 같을 때만 쓴다. 다르면 ValidationFailed. 없는 키는 expected 가 None 일 때 같다고 본다.
-    VoidResult compareAndSet(Name key, const Value& expected, Value desired, SetOptions options = {});
+    VoidResult compareAndSet(Name key, const Value& expected, Value desired, SetOptions options);
+    VoidResult compareAndSet(Name key, const Value& expected, Value desired) {
+        return compareAndSet(key, expected, std::move(desired), SetOptions{});
+    }
     bool remove(Name key);
     void clear();
     VoidResult apply(Batch batch);

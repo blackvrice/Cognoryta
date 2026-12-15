@@ -157,7 +157,8 @@ jobs:
       - run: cmake --build build/${{ matrix.preset }} --config Debug
       - name: Test
         env:
-          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+          # LeakSanitizer 는 Linux 만 — MSVC ASan 은 detect_leaks=1 이면 시작하자마자 멈춘다
+          ASAN_OPTIONS: ${{ runner.os == 'Windows' && 'abort_on_error=1' || 'detect_leaks=1:abort_on_error=1' }}
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
           TSAN_OPTIONS: halt_on_error=1
         run: ctest --test-dir build/${{ matrix.preset }} -C Debug --output-on-failure
