@@ -44,7 +44,10 @@ if(MSVC)
     endif()
 else()
     target_compile_options(cognoryta_warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wconversion
-        -Wsign-conversion $<$<COMPILE_LANGUAGE:CXX>:-Wnon-virtual-dtor -Wold-style-cast -Woverloaded-virtual>)
+        -Wsign-conversion $<$<COMPILE_LANGUAGE:CXX>:-Wnon-virtual-dtor -Wold-style-cast -Woverloaded-virtual>
+        # 공개 API 는 기본 멤버 초기화가 있는 집합체 + 지정 초기화 ({.id = …}) 로 쓰게 만들었다 — 빠진 필드는 기본값이 의도다.
+        # -Wextra 의 이 경고 (Clang 은 -Wmissing-designated-field-initializers 포함) 는 그 쓰임마다 걸리므로 끈다.
+        -Wno-missing-field-initializers)
     if(COGNORYTA_WARNINGS_AS_ERRORS)
         target_compile_options(cognoryta_warnings INTERFACE -Werror)
     endif()

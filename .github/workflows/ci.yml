@@ -110,6 +110,14 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      # Linux 공유 라이브러리: Axiontela Linux 패키지의 정적 lib 는 -fPIC 가 아니라 .so 에 링크할 수 없다 → 소스로 함께 빌드
+      #   (CMAKE_POSITION_INDEPENDENT_CODE ON 을 물려받는다)
+      - uses: actions/checkout@v4
+        if: runner.os == 'Linux'
+        with:
+          repository: blackvrice/Axiontela
+          ref: ${{ env.AXIONTELA_REF }}
+          path: _axiontela
       - uses: ilammy/msvc-dev-cmd@v1
         if: runner.os == 'Windows'
       - name: Install toolchain (Linux)
@@ -119,7 +127,7 @@ jobs:
         shell: bash
         run: |
           extra=""
-          if [ -n "${{ matrix.cxx }}" ]; then extra="-DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}"; fi
+          if [ -n "${{ matrix.cxx }}" ]; then extra="-DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCOGNORYTA_AXIONTELA_MODE=SOURCE -DCOGNORYTA_AXIONTELA_SOURCE_DIR=${{ github.workspace }}/_axiontela"; fi
           cmake --preset ${{ matrix.preset }} $extra
       - run: cmake --build build/${{ matrix.preset }} --config Release
       - run: ctest --test-dir build/${{ matrix.preset }} -C Release --output-on-failure
