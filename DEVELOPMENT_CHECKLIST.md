@@ -23,8 +23,8 @@
 | 18 | Unit Test | TESTED | ctest 16개 (Debug · Release) |
 | 19 | Integration Test | TESTED | `AgentIntegration` · 소비자 시험. 다른 SDK와의 통합 시험은 해당 Adapter와 함께 TODO |
 | 20 | Stress Test · Benchmark | TESTED | `Stress` 시험, `cognoryta_bench` 전체 실행 결과 PERFORMANCE.md |
-| 21 | 메모리 · 동시성 검토 | TESTED | 로컬: MSVC ASan, fuzz 90초. CI ([실행](https://github.com/blackvrice/Cognoryta/actions/runs/49550204601)): Clang 19 ASan + UBSan + LeakSanitizer, TSan, MSVC ASan 전체 ctest 통과, libFuzzer 120초 (ASan) 충돌 없음. 병렬=직렬 해시 시험 |
-| 22 | 멀티플랫폼 CI | TESTED (macOS 제외) | [실행](https://github.com/blackvrice/Cognoryta/actions/runs/49550204601): Windows x64 · ARM64 · 공유 · ASan, Linux GCC 14 x64 · ARM64 · 공유, Clang ASan/UBSan · TSan, fuzz, lint 통과. **macOS (arm64 · x64): 러너 대기로 결과 없음** |
+| 21 | 메모리 · 동시성 검토 | TESTED | 로컬: MSVC ASan, fuzz 90초. CI ([실행](https://github.com/blackvrice/Cognoryta/actions/runs/49551405186)): Clang 19 ASan + UBSan + LeakSanitizer, TSan, MSVC ASan 전체 ctest 통과, libFuzzer 120초 (ASan) 충돌 없음. 병렬=직렬 해시 시험 |
+| 22 | 멀티플랫폼 CI | TESTED (macOS x64 제외) | [실행](https://github.com/blackvrice/Cognoryta/actions/runs/49551405186): Windows x64 · ARM64 · 공유 · ASan, Linux GCC 14 x64 · ARM64 · 공유, Clang ASan/UBSan · TSan, fuzz, macOS arm64 (Apple Clang — 패키지 · 소비자 시험 포함), lint 통과. **macOS x64: 결과 없음** (러너 `macos-13` 은퇴 → `macos-15-intel` 로 바꿈) |
 | 23 | 바이너리 패키지 생성 | VERIFIED (windows-x64-msvc) | `dist/Cognoryta-0.1.0-windows-x64-msvc.zip` + `.sha256`, SBOM, 체크섬 |
 | 24 | 외부 패키지 소비 프로젝트 | VERIFIED (windows-x64-msvc) | `tools/test_consumer.cmake` Debug · Release 통과, 압축을 푼 zip만으로 빌드 · 실행 통과(함께 넣은 Axiontela로 링크) |
 | 25 | 범용 활용 예제 | VERIFIED | 5개 예제 실행 · 자체 확인 (ctest `Example_*`) |
@@ -37,14 +37,14 @@
 |---|---|
 | 독립 SDK 빌드 · Agent · Blackboard · Condition · Action · FSM · BT · 비동기/취소 · Event · Scheduler · 예산/제한 시간 · C ABI · Unit/Integration Test · Benchmark | 충족 (Windows x64) |
 | 메모리 · 동시성 문제 검토 | 충족 (ASan · UBSan · LSan · TSan · MSVC ASan · fuzz — CI) |
-| Windows / Linux / macOS CI 결과 확인 | Windows · Linux 충족 (CI). **macOS: 미확인** (러너 대기) |
-| x64 및 ARM64 빌드 검증 | 충족 — Windows ARM64 (MSVC) · Linux ARM64 (GCC 14) 빌드 · 시험 통과 (CI, Axiontela SOURCE 모드). macOS arm64 미확인 |
+| Windows / Linux / macOS CI 결과 확인 | 충족 (CI) — macOS 는 arm64. macOS x64 미확인 |
+| x64 및 ARM64 빌드 검증 | 충족 — Windows ARM64 (MSVC) · Linux ARM64 (GCC 14) · macOS arm64 빌드 · 시험 통과 (CI) |
 | Debug / Release 빌드 검증 | 충족 (Windows x64) |
 | 바이너리 패키지 생성 · find_package 소비자 빌드 | 충족 (windows-x64-msvc) |
 | SDK 순환 의존성 없음 · Sandbox 독립성 | 충족 (`ModuleDependencies` 시험: 다른 SDK 헤더 없음, Sandbox 코드 없음) |
 | 게임 이외의 활용 예제 | 충족 (산업 · 업무 · 로봇 · 서버) |
 | 공개 API 문서 · 로드맵 · 체크리스트 | 충족 |
-| GitHub Release 배포 가능 상태 | 충족 (windows-x64-msvc 게시). Linux 패키지: **BLOCKED** — Axiontela 0.1.0 Linux 패키지가 -fPIC 아님 (cognoryta_c .so 링크 불가). macOS 패키지: 미확인 |
+| GitHub Release 배포 가능 상태 | 충족 (windows-x64-msvc 게시). Linux 패키지: **BLOCKED** — Axiontela 0.1.0 Linux 패키지가 -fPIC 아님 (cognoryta_c .so 링크 불가). macos-arm64-appleclang 패키지는 CI 에서 만들어지고 소비자 시험 통과 — 릴리스에는 아직 올리지 않았다 |
 
 ## 알려진 문제
 

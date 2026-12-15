@@ -58,7 +58,7 @@ target_link_libraries(CApp PRIVATE Cognoryta::CAPI)       # C 프로그램
 |---|---|---|
 | windows-x64-msvc | 확인 (zip 약 19 MB, Debug PDB 포함), `.sha256` · `checksums.sha256` 검사 통과 | 설치 경로: Debug · Release 통과. 압축을 푼 zip만으로(`deps/Axiontela` 사용): Release 통과 |
 | linux-x64-gnu | **BLOCKED** — Axiontela 0.1.0 Linux 패키지의 정적 lib 가 -fPIC 가 아니라 `cognoryta_c` (.so) 를 링크할 수 없다. CI 는 Axiontela SOURCE 로 빌드 · 시험만 (통과) | — |
-| macos-arm64-appleclang | CI 작업 있음, 러너 대기로 결과 없음 | — |
+| macos-arm64-appleclang | CI 에서 확인 (tar.gz 약 50 MB) — v0.1.0 릴리스에는 없다 (태그 뒤 이식성 수정 포함 판) | CI `tools/test_consumer.cmake` Release 통과 |
 | ARM64 · macOS x64 | Axiontela 패키지가 없어 SOURCE 모드 빌드 · 시험만 (패키지 없음) | — |
 
 ## 릴리스

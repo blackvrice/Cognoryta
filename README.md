@@ -16,7 +16,7 @@ headless로 동작하며 게임 AI, 로봇, 산업 장비, 업무 자동화, 서
 - 라이선스: MIT
 
 > **검증 범위.** 로컬: **Windows 11 x64 / MSVC 19.44** (Debug · Release · ASan). GitHub Actions: Windows x64 · ARM64, Linux GCC 14
-> x64 · ARM64, Clang 19 ASan/UBSan · TSan, fuzz 통과. **macOS 는 아직 결과가 없습니다.** 바이너리 패키지는 windows-x64-msvc 만 있습니다
+> x64 · ARM64, Clang 19 ASan/UBSan · TSan, macOS arm64, fuzz 통과. **macOS x64 는 아직 결과가 없습니다.** 바이너리 패키지는 windows-x64-msvc 만 있습니다
 > ([v0.1.0 릴리스](https://github.com/blackvrice/Cognoryta/releases/tag/v0.1.0)).
 > 상태는 [DEVELOPMENT_CHECKLIST.md](DEVELOPMENT_CHECKLIST.md)에 있습니다.
 

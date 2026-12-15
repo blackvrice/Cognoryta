@@ -42,7 +42,8 @@ jobs:
           # Axiontela 패키지가 없는 조합 — SOURCE 모드 (고정 태그), 빌드 · 시험만
           - { os: windows-11-arm,   preset: windows-msvc-arm64, platform: windows-arm64-msvc,     axsource: true }
           - { os: ubuntu-24.04-arm, preset: linux-gcc-arm64,    platform: linux-arm64-gnu,        axsource: true, cc: gcc-14, cxx: g++-14 }
-          - { os: macos-13,         preset: macos-clang-x64,    platform: macos-x64-appleclang,   axsource: true }
+          # macos-13 러너는 은퇴했다 (작업이 대기열에서 멈춘다) — 마지막 Intel 이미지
+          - { os: macos-15-intel,   preset: macos-clang-x64,    platform: macos-x64-appleclang,   axsource: true }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
