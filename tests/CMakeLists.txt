@@ -46,6 +46,8 @@ if(TARGET CognorytaCAPI)
     enable_language(C) # test_capi.c: 헤더가 순수 C 로 컴파일되는지
     cognoryta_add_test(CAPI LABEL integration MODULES CAPI SOURCES capi/test_capi.c capi/test_capi.cpp)
 endif()
+cognoryta_add_test(V020Features LABEL unit MODULES Agent StateMachine BehaviorTree Hybrid Serialization CAPI
+                   SOURCES unit/test_v020.cpp)
 
 # 공개 헤더 자기 완결성: 헤더 하나만 포함하는 TU 를 컴파일한다 (켜진 모듈의 헤더만)
 set(_hdr_sources "")

@@ -77,7 +77,7 @@ set(COGNORYTA_MANIFEST "{
   \"name\": \"Cognoryta\",
   \"version\": \"${PROJECT_VERSION}\",
   \"description\": \"${PROJECT_DESCRIPTION}\",
-  \"abi\": { \"cxxNamespace\": \"abi_v${PROJECT_VERSION_MAJOR}_${PROJECT_VERSION_MINOR}\", \"cAbi\": \"0.1\" },
+  \"abi\": { \"cxxNamespace\": \"abi_v${PROJECT_VERSION_MAJOR}_${PROJECT_VERSION_MINOR}\", \"cAbi\": \"0.2\" },
   \"modules\": \"${COGNORYTA_ENABLED_MODULES}\",
   \"options\": { \"multithreading\": \"${COGNORYTA_ENABLE_MULTITHREADING}\", \"profiling\": \"${COGNORYTA_ENABLE_PROFILING}\", \"debugTrace\": \"${COGNORYTA_ENABLE_DEBUG_TRACE}\" },
   \"compiler\": \"${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}\",

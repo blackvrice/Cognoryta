@@ -54,8 +54,22 @@ extern "C" {
 
 /* (MAJOR << 16) | MINOR — C 인터페이스 자체의 버전 (SDK 버전과 따로) */
 #define COGNORYTA_C_ABI_VERSION_MAJOR 0
-#define COGNORYTA_C_ABI_VERSION_MINOR 1
+#define COGNORYTA_C_ABI_VERSION_MINOR 2
 #define COGNORYTA_C_ABI_VERSION ((COGNORYTA_C_ABI_VERSION_MAJOR << 16) | COGNORYTA_C_ABI_VERSION_MINOR)
+
+/* Capability 비트마스크 (cognoryta_capabilities) */
+enum {
+    COGNORYTA_CAP_HFSM = 1u << 0,
+    COGNORYTA_CAP_STATECHART = 1u << 1,
+    COGNORYTA_CAP_STACK_FSM = 1u << 2,
+    COGNORYTA_CAP_ADVANCED_BT = 1u << 3,
+    COGNORYTA_CAP_OBSERVER_ABORT = 1u << 4,
+    COGNORYTA_CAP_SUBTREE = 1u << 5,
+    COGNORYTA_CAP_HYBRID = 1u << 6,
+    COGNORYTA_CAP_SERIALIZATION = 1u << 7,
+    COGNORYTA_CAP_HOT_RELOAD = 1u << 8,
+    COGNORYTA_CAP_MULTITHREADING = 1u << 9
+};
 
 typedef enum cognoryta_result {
     COGNORYTA_OK = 0,
@@ -160,7 +174,8 @@ typedef struct cognoryta_value {
 
 /* ---- 버전 · 오류 · 이름 -------------------------------------------------------------------------------------- */
 COGNORYTA_C_API uint32_t COGNORYTA_CALL cognoryta_abi_version(void);
-COGNORYTA_C_API const char* COGNORYTA_CALL cognoryta_version_string(void); /* SDK 버전 "0.1.0" */
+COGNORYTA_C_API uint64_t COGNORYTA_CALL cognoryta_capabilities(void); /* COGNORYTA_CAP_* 비트마스크 (v0.2) */
+COGNORYTA_C_API const char* COGNORYTA_CALL cognoryta_version_string(void); /* SDK 버전 "0.2.0" */
 COGNORYTA_C_API cognoryta_bool COGNORYTA_CALL cognoryta_check_abi(uint32_t header_abi_version);
 COGNORYTA_C_API const char* COGNORYTA_CALL cognoryta_result_string(cognoryta_result result);
 /* 이 스레드의 마지막 오류 메시지 (없으면 "") */
@@ -275,6 +290,11 @@ COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_blackboard_declare(cog
                                                                              cognoryta_value_type type,
                                                                              const cognoryta_value* default_value);
 COGNORYTA_C_API uint64_t COGNORYTA_CALL cognoryta_blackboard_revision(const cognoryta_blackboard* bb);
+/* 스키마 기본값으로 초기 상태 복원 (v0.2) */
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_blackboard_reset_defaults(cognoryta_blackboard* bb);
+COGNORYTA_C_API cognoryta_bool COGNORYTA_CALL cognoryta_blackboard_is_dirty(const cognoryta_blackboard* bb,
+                                                                            cognoryta_name key);
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_blackboard_clear_dirty(cognoryta_blackboard* bb);
 
 /* ---- Condition (불변 식; 합성은 새 핸들을 만든다 — 인수 핸들은 그대로) -------------------------------------------- */
 typedef enum cognoryta_compare_op {
@@ -313,6 +333,44 @@ COGNORYTA_C_API cognoryta_bool COGNORYTA_CALL cognoryta_condition_evaluate(const
 /* ---- State Machine -------------------------------------------------------------------------------------------- */
 typedef void(COGNORYTA_CALL* cognoryta_state_fn)(cognoryta_context* ctx, void* user_data);
 
+typedef enum cognoryta_state_kind {
+    COGNORYTA_STATE_SIMPLE = 0,
+    COGNORYTA_STATE_COMPOSITE = 1,
+    COGNORYTA_STATE_PARALLEL = 2,
+    COGNORYTA_STATE_REGION = 3,
+    COGNORYTA_STATE_SHALLOW_HISTORY = 4,
+    COGNORYTA_STATE_DEEP_HISTORY = 5,
+    COGNORYTA_STATE_CHOICE = 6,
+    COGNORYTA_STATE_JUNCTION = 7,
+    COGNORYTA_STATE_FORK = 8,
+    COGNORYTA_STATE_JOIN = 9,
+    COGNORYTA_STATE_FINAL = 10,
+    COGNORYTA_STATE_KIND_FORCE_32 = 0x7FFFFFFF
+} cognoryta_state_kind;
+
+typedef enum cognoryta_transition_kind {
+    COGNORYTA_TRANSITION_EXTERNAL = 0,
+    COGNORYTA_TRANSITION_INTERNAL = 1,
+    COGNORYTA_TRANSITION_LOCAL = 2,
+    COGNORYTA_TRANSITION_KIND_FORCE_32 = 0x7FFFFFFF
+} cognoryta_transition_kind;
+
+typedef enum cognoryta_hot_reload_policy {
+    COGNORYTA_RELOAD_RESTART = 0,
+    COGNORYTA_RELOAD_PRESERVE_COMPATIBLE = 1,
+    COGNORYTA_RELOAD_FINISH_CURRENT_ACTION = 2,
+    COGNORYTA_RELOAD_CANCEL_AND_RESTART = 3,
+    COGNORYTA_RELOAD_POLICY_FORCE_32 = 0x7FFFFFFF
+} cognoryta_hot_reload_policy;
+
+typedef enum cognoryta_abort_policy {
+    COGNORYTA_ABORT_NONE = 0,
+    COGNORYTA_ABORT_SELF = 1,
+    COGNORYTA_ABORT_LOWER_PRIORITY = 2,
+    COGNORYTA_ABORT_BOTH = 3,
+    COGNORYTA_ABORT_POLICY_FORCE_32 = 0x7FFFFFFF
+} cognoryta_abort_policy;
+
 typedef struct cognoryta_state_desc {
     uint32_t struct_size;
     cognoryta_bool is_final;
@@ -323,6 +381,11 @@ typedef struct cognoryta_state_desc {
     cognoryta_state_fn on_update; /* 선택 */
     void* user_data;              /* 세 콜백 공용. 수명: definition 보다 오래 (release 없음) */
     cognoryta_status final_status; /* is_final 일 때 (기본 SUCCESS) */
+    /* --- v0.2 확장 (끝에만 추가 — struct_size 호환) --- */
+    cognoryta_state_kind kind;
+    cognoryta_name parent;          /* 0 = 루트 레벨 */
+    cognoryta_name initial_child;   /* Composite · Region */
+    cognoryta_name history_default; /* History */
 } cognoryta_state_desc;
 
 typedef enum cognoryta_transition_trigger {
@@ -332,6 +395,7 @@ typedef enum cognoryta_transition_trigger {
     COGNORYTA_TRIGGER_ACTIVITY_SUCCEEDED,
     COGNORYTA_TRIGGER_ACTIVITY_FAILED,
     COGNORYTA_TRIGGER_ACTIVITY_FINISHED,
+    COGNORYTA_TRIGGER_COMPLETION, /* v0.2 */
     COGNORYTA_TRIGGER_FORCE_32 = 0x7FFFFFFF
 } cognoryta_transition_trigger;
 
@@ -345,6 +409,8 @@ typedef struct cognoryta_transition_desc {
     int64_t timeout;       /* TRIGGER_TIMEOUT, 나노초 */
     int32_t priority;
     cognoryta_bool internal; /* 1 = 상태를 떠나지 않는 내부 전이 (to 무시) */
+    /* --- v0.2 확장 --- */
+    cognoryta_transition_kind kind; /* 0(EXTERNAL) 이고 internal=1 이면 INTERNAL 로 해석 */
 } cognoryta_transition_desc;
 
 COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_fsm_builder_create(cognoryta_name name,
@@ -377,6 +443,19 @@ typedef enum cognoryta_bt_node {
     COGNORYTA_BT_REPEAT,     /* param = 횟수 (0 = 무한) */
     COGNORYTA_BT_RETRY,      /* param = 시도 수 */
     COGNORYTA_BT_TIMEOUT,    /* duration */
+    /* --- v0.2 확장 --- */
+    COGNORYTA_BT_MEMORY_SEQUENCE = 11,
+    COGNORYTA_BT_MEMORY_SELECTOR = 12,
+    COGNORYTA_BT_RANDOM_SEQUENCE = 13,
+    COGNORYTA_BT_RANDOM_SELECTOR = 14,
+    COGNORYTA_BT_WEIGHTED_RANDOM_SELECTOR = 15,
+    COGNORYTA_BT_PRIORITY_SELECTOR = 16,
+    COGNORYTA_BT_REPEAT_UNTIL_SUCCESS = 17,
+    COGNORYTA_BT_REPEAT_UNTIL_FAILURE = 18,
+    COGNORYTA_BT_COOLDOWN = 19,
+    COGNORYTA_BT_DELAY = 20,
+    COGNORYTA_BT_RATE_LIMITER = 21,
+    COGNORYTA_BT_RUN_ONCE = 22,
     COGNORYTA_BT_NODE_FORCE_32 = 0x7FFFFFFF
 } cognoryta_bt_node;
 
@@ -396,6 +475,23 @@ COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_bt_builder_condition(c
                                                                                cognoryta_name node_name);
 COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_bt_builder_wait(cognoryta_bt_builder* builder, int64_t duration,
                                                                           cognoryta_name node_name);
+/* v0.2 고급 BT 노드 */
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_bt_builder_guard(cognoryta_bt_builder* builder,
+                                                                           const cognoryta_condition* condition,
+                                                                           cognoryta_abort_policy abort_policy,
+                                                                           cognoryta_name node_name);
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_bt_builder_wait_event(cognoryta_bt_builder* builder,
+                                                                                cognoryta_name event_type,
+                                                                                int64_t timeout,
+                                                                                cognoryta_name node_name);
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_bt_builder_set_bb(cognoryta_bt_builder* builder,
+                                                                            cognoryta_name key,
+                                                                            const cognoryta_value* value,
+                                                                            cognoryta_name node_name);
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_bt_builder_emit_event(cognoryta_bt_builder* builder,
+                                                                                cognoryta_name event_type,
+                                                                                const cognoryta_value* payload,
+                                                                                cognoryta_name node_name);
 /* 구조 오류 (열린 노드 · 빈 Composite · 미등록 Action …) 는 여기서 COGNORYTA_ERROR_VALIDATION_FAILED */
 COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_bt_builder_build(const cognoryta_bt_builder* builder,
                                                                            cognoryta_world* world,
@@ -561,6 +657,99 @@ COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_world_trace_json(const
                                                                            size_t capacity, size_t* out_written);
 COGNORYTA_C_API uint64_t COGNORYTA_CALL cognoryta_world_trace_count(const cognoryta_world* world);
 COGNORYTA_C_API void COGNORYTA_CALL cognoryta_world_trace_clear(cognoryta_world* world);
+
+/* ---- v0.2 확장: HFSM · Stack FSM · Hot Reload · Serialization · Event 구독 · Debug Snapshot · Stats ----------- */
+
+/* HFSM / Statechart 활성 상태 목록 (buffer 가 NULL 이거나 작으면 필요 개수를 out_count 에 쓰고 BUFFER_TOO_SMALL) */
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_agent_fsm_active_states(const cognoryta_world* world,
+                                                                                  cognoryta_agent_id agent,
+                                                                                  cognoryta_name* out_states,
+                                                                                  size_t capacity, size_t* out_count);
+
+/* Stack FSM */
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_agent_set_stack_fsm(cognoryta_world* world,
+                                                                              cognoryta_agent_id agent,
+                                                                              const cognoryta_fsm_definition* fsm,
+                                                                              uint32_t max_depth);
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_agent_stack_push(cognoryta_world* world,
+                                                                           cognoryta_agent_id agent,
+                                                                           cognoryta_name state);
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_agent_stack_pop(cognoryta_world* world,
+                                                                          cognoryta_agent_id agent);
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_agent_stack_replace(cognoryta_world* world,
+                                                                              cognoryta_agent_id agent,
+                                                                              cognoryta_name state);
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_agent_stack_peek(const cognoryta_world* world,
+                                                                           cognoryta_agent_id agent,
+                                                                           cognoryta_name* out_state);
+COGNORYTA_C_API uint32_t COGNORYTA_CALL cognoryta_agent_stack_depth(const cognoryta_world* world,
+                                                                    cognoryta_agent_id agent);
+
+/* Hot Reload */
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_agent_reload_fsm(cognoryta_world* world,
+                                                                           cognoryta_agent_id agent,
+                                                                           const cognoryta_fsm_definition* new_def,
+                                                                           cognoryta_hot_reload_policy policy);
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_agent_reload_bt(cognoryta_world* world,
+                                                                          cognoryta_agent_id agent,
+                                                                          const cognoryta_bt_definition* new_def,
+                                                                          cognoryta_hot_reload_policy policy);
+
+/* Definition Serialization (Versioned Binary & JSON) */
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_fsm_serialize_binary(const cognoryta_fsm_definition* def,
+                                                                               uint8_t* buffer, size_t capacity,
+                                                                               size_t* out_written);
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_fsm_deserialize_binary(
+    const uint8_t* data, size_t size, cognoryta_world* world, cognoryta_fsm_definition** out_def);
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_fsm_serialize_json(const cognoryta_fsm_definition* def,
+                                                                             char* buffer, size_t capacity,
+                                                                             size_t* out_written);
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_fsm_deserialize_json(
+    const char* json, size_t length, cognoryta_world* world, cognoryta_fsm_definition** out_def);
+
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_bt_serialize_binary(const cognoryta_bt_definition* def,
+                                                                              uint8_t* buffer, size_t capacity,
+                                                                              size_t* out_written);
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_bt_deserialize_binary(
+    const uint8_t* data, size_t size, cognoryta_world* world, cognoryta_bt_definition** out_def);
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_bt_serialize_json(const cognoryta_bt_definition* def,
+                                                                            char* buffer, size_t capacity,
+                                                                            size_t* out_written);
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_bt_deserialize_json(
+    const char* json, size_t length, cognoryta_world* world, cognoryta_bt_definition** out_def);
+
+/* Event Subscription */
+typedef void(COGNORYTA_CALL* cognoryta_event_cb)(cognoryta_name type, const cognoryta_value* payload,
+                                                 cognoryta_agent_id target, cognoryta_agent_id source,
+                                                 void* user_data);
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_world_subscribe_event(cognoryta_world* world,
+                                                                                cognoryta_name event_type,
+                                                                                cognoryta_event_cb callback,
+                                                                                void* user_data,
+                                                                                cognoryta_release_fn release,
+                                                                                uint64_t* out_sub_id);
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_world_unsubscribe_event(cognoryta_world* world,
+                                                                                  uint64_t sub_id);
+
+/* Debug Snapshot & Runtime Statistics */
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_world_debug_snapshot_json(const cognoryta_world* world,
+                                                                                    char* buffer, size_t capacity,
+                                                                                    size_t* out_written);
+
+typedef struct cognoryta_runtime_stats {
+    uint32_t struct_size;
+    uint32_t worker_count;
+    uint64_t total_updates;
+    uint64_t total_agent_ticks;
+    uint64_t total_budget_exhausted;
+    uint64_t total_deferred_agents;
+    uint64_t total_events_dispatched;
+    uint64_t update_mean_ns;
+    uint64_t update_max_ns;
+} cognoryta_runtime_stats;
+
+COGNORYTA_C_API cognoryta_result COGNORYTA_CALL cognoryta_scheduler_get_stats(const cognoryta_scheduler* scheduler,
+                                                                              cognoryta_runtime_stats* out_stats);
 
 #ifdef __cplusplus
 }

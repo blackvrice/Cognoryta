@@ -9,9 +9,9 @@ headless로 동작하며 게임 AI, 로봇, 산업 장비, 업무 자동화, 서
 - Scheduler(갱신 주기 · 우선순위 · 실행 예산 · 병렬 갱신 · 결정론 모드)
 - Debug Trace · Profiling · 안정 C ABI
 
-- 버전 0.1.0. API · ABI는 0.x 동안 마이너 버전마다 바뀔 수 있습니다([ABI_POLICY.md](ABI_POLICY.md)).
-- 이름공간 `cognoryta`(inline ABI 태그 `abi_v0_1`), C ABI 접두사 `cognoryta_`, CMake 타깃 `Cognoryta::Cognoryta`
-- 필수 의존성: [Axiontela](https://github.com/blackvrice/Axiontela) 0.1.0(타입 · 오류 · Handle · Job System · 난수 · 해시 · 프로파일링)과 스레드.
+- 버전 0.2.0. API · ABI는 0.x 동안 마이너 버전마다 바뀔 수 있습니다([ABI_POLICY.md](ABI_POLICY.md)).
+- 이름공간 `cognoryta`(inline ABI 태그 `abi_v0_2`), C ABI 접두사 `cognoryta_`, CMake 타깃 `Cognoryta::Cognoryta`
+- 필수 의존성: [Axiontela](https://github.com/blackvrice/Axiontela) 0.3.0(타입 · 오류 · Handle · Job System · 난수 · 해시 · 프로파일링)과 스레드.
   그 밖의 외부 라이브러리는 쓰지 않습니다(시험 전용 doctest만 포함).
 - 라이선스: MIT
 
@@ -28,10 +28,12 @@ headless로 동작하며 게임 AI, 로봇, 산업 장비, 업무 자동화, 서
 |---|---|---|
 | `Cognoryta::Core` | 타입 · `Name` · 예산/취소 · `Value` · `Blackboard` · `EventBus` · `TickContext`/`CommandBuffer` · Trace · Profiling | Axiontela |
 | `Cognoryta::Action` | `Condition` · `Action`/`ActionDefinition`/`ActionRegistry`/`ActionRunner` · `Behavior` 인터페이스 | Core |
-| `Cognoryta::StateMachine` | FSM 정의(빌더 · 검증) · 실행 상태 · 스냅샷 | Action |
-| `Cognoryta::BehaviorTree` | BT 정의(빌더 · 검증 · JSON 덤프) · 실행 상태 | Action |
-| `Cognoryta::Agent` | `World`(Agent 수명 · 그룹 · 이벤트 전달 · 상태 해시) · `Scheduler` | Action |
-| `Cognoryta::CAPI` | C ABI — 공유 라이브러리 `cognoryta_c` | 위 전부(PRIVATE) |
+| `Cognoryta::StateMachine` | FSM · HFSM · 병렬 Statechart · History · Stack FSM · Hot Reload | Action |
+| `Cognoryta::BehaviorTree` | 고급 BT · Observer Abort · Subtree / Dynamic Subtree · Hot Reload | Action |
+| `Cognoryta::Agent` | `World`(Agent 수명 · 그룹 · Event-Driven/Sleeping · 상태 해시) · `Scheduler` | Action |
+| `Cognoryta::Hybrid` | 선택적 FSM ↔ BT 양방향 통합 (`BehaviorTreeActivity` · `StateMachineActivity`) | StateMachine, BehaviorTree |
+| `Cognoryta::Serialization` | Versioned Binary · JSON 정의 직렬화 · Schema 직렬화 | StateMachine, BehaviorTree |
+| `Cognoryta::CAPI` | C ABI v0.2 — 공유 라이브러리 `cognoryta_c` | 위 전부(PRIVATE) |
 | `Cognoryta::Cognoryta` | 켜진 모듈 전부 | |
 
 모듈 그래프는 [cmake/CognorytaModules.cmake](cmake/CognorytaModules.cmake) 한 곳에서 정의합니다.

@@ -2,7 +2,50 @@
 
 측정값만 적습니다. 측정하지 않은 환경 · 규모에 대해서는 주장하지 않습니다.
 
-## 측정 환경
+## v0.2.0 측정 환경 및 v0.1.0 대비 비교
+
+- Windows 11 Pro x64, 하드웨어 스레드 28, MSVC 19.44, Release(`/O2`), 정적 라이브러리, Axiontela 0.3.0
+- 원자료: [benchmarks/results/windows-x64-msvc-v020.json](benchmarks/results/windows-x64-msvc-v020.json) · [.txt](benchmarks/results/windows-x64-msvc-v020.txt)
+
+### v0.1.0 vs v0.2.0 핵심 비교
+
+| 항목 | v0.1.0 평균 | v0.2.0 평균 | v0.2.0 P99 | 할당/연산 |
+|---|---|---|---|---|
+| Blackboard.get (32키) | 15.9 ns | **12.6 ns** | 14.2 ns | 0.00 |
+| Blackboard.set (32키) | 46.0 ns | 55.3 ns | 68.0 ns | 0.00 |
+| StateMachine.tick (전이 없음) | 22.2 ns | 25.3 ns | 28.4 ns | 0.00 |
+| BehaviorTree.tick (9노드) | 59.7 ns | 72.0 ns | 77.3 ns | 0.00 |
+| World.update mixed 1,000 (8스레드) | 142 µs | **136 µs** | 236 µs | 0.05 |
+| World.update mixed 10,000 (8스레드) | 604 µs | **593 µs** | 1.15 ms | 0.05 |
+| CAPI.blackboard_get | 22.5 ns | **22.4 ns** | 23.8 ns | 0.00 |
+
+### v0.2.0 신규 시나리오 & 규모별 실측
+
+| 항목 | 평균 | P50 | P95 | P99 | 처리량 | 메모리/Agent | 할당 |
+|---|---|---|---|---|---|---|---|
+| HFSM.tick (중첩 전이) | 217.3 ns | 217.2 ns | 223.9 ns | 231.2 ns | 4.60M trans/s | — | 1.50/op |
+| BehaviorTree.tick (10 nodes) | 336.5 ns | 331.6 ns | 352.7 ns | 428.5 ns | 2.97M ops/s | — | 0.00/op |
+| BehaviorTree.tick (50 nodes) | 1.74 µs | 1.72 µs | 1.84 µs | 2.13 µs | 573K ops/s | — | 0.00/op |
+| BehaviorTree.tick (100 nodes) | 3.58 µs | 3.52 µs | 4.00 µs | 4.45 µs | 279K ops/s | — | 0.00/op |
+| BehaviorTree.tick (500 nodes) | 18.55 µs | 18.26 µs | 19.94 µs | 21.84 µs | 53.9K ops/s | — | 0.00/op |
+| BehaviorTree.tick (1000 nodes) | 38.78 µs | 37.61 µs | 46.43 µs | 46.71 µs | 25.8K ops/s | — | 0.00/op |
+| BehaviorTree.observerAbort | 522.7 ns | 505.1 ns | 611.3 ns | 692.1 ns | 1.91M aborts/s | — | 4.00/op |
+| StateMachine.hotReload (preserve) | 541.0 ns | 532.3 ns | 583.2 ns | 672.4 ns | 3.70M reloads/s | — | 6.00/op |
+| World.update mixed 1 (0스레드) | 0.35 µs | 0.30 µs | 0.70 µs | 1.30 µs | 2.82M ticks/s | — | 0.07/tick |
+| World.update mixed 100 (0스레드) | 15.1 µs | 13.8 µs | 21.6 µs | 51.3 µs | 6.63M ticks/s | 1,311 B | 0.05/tick |
+| World.update mixed 500 (0스레드) | 73.6 µs | 69.9 µs | 101.6 µs | 115.0 µs | 6.80M ticks/s | 1,180 B | 0.05/tick |
+| World.update mixed 1,000 (8스레드) | 136.1 µs | 130.1 µs | 191.9 µs | 235.7 µs | 7.35M ticks/s | 995 B | 0.05/tick |
+| World.update mixed 5,000 (8스레드) | 329.3 µs | 314.7 µs | 422.1 µs | 557.1 µs | 15.18M ticks/s | 1,136 B | 0.05/tick |
+| World.update mixed 10,000 (8스레드) | 593.1 µs | 562.4 µs | 851.5 µs | 1.15 ms | 16.86M ticks/s | 1,115 B | 0.05/tick |
+| World.update mixed 50,000 (0스레드) | 32.26 ms | 31.97 ms | 42.80 ms | 43.24 ms | 1.55M ticks/s | 1,156 B | 0.12/tick |
+| World.update mixed 50,000 (8스레드) | **9.12 ms** | 9.14 ms | 11.48 ms | **12.15 ms** | 5.48M ticks/s | 1,147 B | 0.12/tick |
+| World.update light 50,000 (0스레드) | 14.16 ms | 13.86 ms | 17.69 ms | 18.33 ms | 3.53M ticks/s | 792 B | 0.00/tick |
+
+- **16ms / 24ms 프레임 예산 기준**: 8스레드 병렬 실행 시 **50,000 mixed Agent**가 평균 9.12ms (P99 12.15ms)로 16ms 및 24ms 프레임 예산 내에서 실시간 처리됩니다.
+
+---
+
+## v0.1.0 기존 측정 기록
 
 - Windows 11 Pro x64, 하드웨어 스레드 28, MSVC 19.44, Release(`/O2`), 정적 라이브러리
 - `benchmarks/bench_main.cpp` (`cognoryta_bench`), 원자료: [benchmarks/results/windows-x64-msvc.json](benchmarks/results/windows-x64-msvc.json) · [.txt](benchmarks/results/windows-x64-msvc.txt)

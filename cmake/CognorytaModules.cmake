@@ -5,7 +5,7 @@
 # 0.1.0 에 구현된 모듈만 있다 — 구현되지 않은 모듈 (Utility · RuleEngine · Planning …) 은 빈 타깃을 만들지 않는다.
 #
 #   모듈            디렉터리 (include/cognoryta/<dir> · src/<dir>)                         의존
-set(COGNORYTA_MODULES Core Action StateMachine BehaviorTree Agent CAPI)
+set(COGNORYTA_MODULES Core Action StateMachine BehaviorTree Agent Hybrid Serialization CAPI)
 
 set(COGNORYTA_MODULE_Core_DIRS core value context blackboard event debug profiling)
 set(COGNORYTA_MODULE_Core_DEPS "")
@@ -17,12 +17,18 @@ set(COGNORYTA_MODULE_BehaviorTree_DIRS behaviortree)
 set(COGNORYTA_MODULE_BehaviorTree_DEPS Action)
 set(COGNORYTA_MODULE_Agent_DIRS agent scheduler)
 set(COGNORYTA_MODULE_Agent_DEPS Action)
+set(COGNORYTA_MODULE_Hybrid_DIRS hybrid)
+set(COGNORYTA_MODULE_Hybrid_DEPS StateMachine BehaviorTree)
+set(COGNORYTA_MODULE_Serialization_DIRS serialization)
+set(COGNORYTA_MODULE_Serialization_DEPS StateMachine BehaviorTree)
 set(COGNORYTA_MODULE_CAPI_DIRS capi)
-set(COGNORYTA_MODULE_CAPI_DEPS Agent StateMachine BehaviorTree)
+set(COGNORYTA_MODULE_CAPI_DEPS Agent StateMachine BehaviorTree Hybrid Serialization)
 
 # 선택 모듈 → 빌드 옵션 (Core · Action · Agent 는 항상 켠다: 다른 모든 것의 기반)
 set(COGNORYTA_MODULE_StateMachine_OPTION COGNORYTA_ENABLE_STATEMACHINE)
 set(COGNORYTA_MODULE_BehaviorTree_OPTION COGNORYTA_ENABLE_BEHAVIORTREE)
+set(COGNORYTA_MODULE_Hybrid_OPTION COGNORYTA_ENABLE_HYBRID)
+set(COGNORYTA_MODULE_Serialization_OPTION COGNORYTA_ENABLE_SERIALIZATION)
 set(COGNORYTA_MODULE_CAPI_OPTION COGNORYTA_ENABLE_CAPI)
 set(COGNORYTA_ALWAYS_ON_MODULES Core Action Agent)
 

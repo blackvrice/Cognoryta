@@ -13,7 +13,26 @@ auto lowerBound(Vec& v, Name key) {
     return std::lower_bound(v.begin(), v.end(), key, [](const auto& e, Name k) { return e.key < k; });
 }
 
+void markDirty(std::vector<Name>& dirty, Name key) {
+    auto it = std::lower_bound(dirty.begin(), dirty.end(), key);
+    if (it == dirty.end() || *it != key) {
+        dirty.insert(it, key);
+    }
+}
+
 } // namespace
+
+const char* blackboardScopeName(BlackboardScope scope) noexcept {
+    switch (scope) {
+    case BlackboardScope::Local: return "Local";
+    case BlackboardScope::Subtree: return "Subtree";
+    case BlackboardScope::Tree: return "Tree";
+    case BlackboardScope::Agent: return "Agent";
+    case BlackboardScope::Group: return "Group";
+    case BlackboardScope::Global: return "Global";
+    }
+    return "?";
+}
 
 // ---- Snapshot ---------------------------------------------------------------------------------------------------
 
@@ -123,7 +142,7 @@ VoidResult Blackboard::declare(Name key, ValueType type, Value defaultValue) {
             return makeError(ErrorCode::ValidationFailed, "existing value does not match declared type",
                              nameString(key));
         }
-        m_schema.insert(it, Schema{key, type, std::move(defaultValue)});
+        m_schema.insert(it, Schema{key, type, std::move(defaultValue), false});
         return {};
     });
 }
@@ -137,15 +156,69 @@ std::optional<ValueType> Blackboard::declaredType(Name key) const {
     });
 }
 
+std::vector<KeySchema> Blackboard::schema() const {
+    return readLocked([&] {
+        std::vector<KeySchema> out;
+        out.reserve(m_schema.size());
+        for (const auto& s : m_schema) {
+            out.push_back(KeySchema{s.key, s.type, s.defaultValue, s.readOnly});
+        }
+        return out;
+    });
+}
+
+void Blackboard::resetToDefaults() {
+    std::vector<Pending> pending;
+    writeLocked([&] {
+        const u64 rev = ++m_revision;
+        if (!m_listeners.empty()) {
+            for (auto& e : m_entries) {
+                pending.push_back(Pending{e.key, ChangeKind::Removed, std::move(e.value), std::nullopt, rev});
+            }
+        }
+        for (const auto& e : m_entries) {
+            markDirty(m_dirty, e.key);
+        }
+        m_entries.clear();
+        for (const auto& s : m_schema) {
+            if (!s.defaultValue.isNone()) {
+                m_entries.push_back(BlackboardEntry{s.key, s.defaultValue, rev, Duration::max(), s.readOnly});
+                markDirty(m_dirty, s.key);
+                if (!m_listeners.empty()) {
+                    pending.push_back(Pending{s.key, ChangeKind::Restored, std::nullopt, s.defaultValue, rev});
+                }
+            }
+        }
+    });
+    notify(pending);
+}
+
+std::vector<Name> Blackboard::dirtyKeys() const {
+    return readLocked([&] { return m_dirty; });
+}
+
+bool Blackboard::isDirty(Name key) const {
+    return readLocked([&] { return std::binary_search(m_dirty.begin(), m_dirty.end(), key); });
+}
+
+void Blackboard::clearDirty() {
+    writeLocked([&] { m_dirty.clear(); });
+}
+
 VoidResult Blackboard::validateLocked(Name key, const Value& value) const {
     if (!key.valid()) {
         return makeError(ErrorCode::InvalidArgument, "invalid blackboard key");
     }
-    if (const Schema* s = schemaLocked(key); s != nullptr && value.type() != s->type) {
-        return makeError(ErrorCode::ValidationFailed,
-                         std::string("blackboard type mismatch: declared ") + valueTypeName(s->type) + ", got " +
-                             valueTypeName(value.type()),
-                         nameString(key));
+    if (const Schema* s = schemaLocked(key)) {
+        if (value.type() != s->type) {
+            return makeError(ErrorCode::ValidationFailed,
+                             std::string("blackboard type mismatch: declared ") + valueTypeName(s->type) + ", got " +
+                                 valueTypeName(value.type()),
+                             nameString(key));
+        }
+        if (s->readOnly) {
+            return makeError(ErrorCode::PermissionDenied, "blackboard key is read-only", nameString(key));
+        }
     }
     auto it = lowerBound(m_entries, key);
     if (it != m_entries.end() && it->key == key && it->readOnly) {
@@ -156,6 +229,7 @@ VoidResult Blackboard::validateLocked(Name key, const Value& value) const {
 
 void Blackboard::setLocked(Name key, Value value, SetOptions options, std::vector<Pending>* out) {
     const u64 rev = ++m_revision;
+    markDirty(m_dirty, key);
     const Duration expires = options.ttl.count() > 0 ? m_now + options.ttl : Duration::max();
     auto it = lowerBound(m_entries, key);
     if (it != m_entries.end() && it->key == key) {
@@ -181,6 +255,7 @@ bool Blackboard::removeLocked(Name key, ChangeKind kind, std::vector<Pending>* o
         return false;
     }
     const u64 rev = ++m_revision;
+    markDirty(m_dirty, key);
     if (out != nullptr && !m_listeners.empty()) {
         out->push_back(Pending{key, kind, std::move(it->value), std::nullopt, rev});
     }
@@ -276,11 +351,20 @@ VoidResult Blackboard::apply(Batch batch) {
 
 VoidResult Blackboard::setReadOnly(Name key, bool readOnly) {
     return writeLocked([&]() -> VoidResult {
+        bool found = false;
         auto it = lowerBound(m_entries, key);
-        if (it == m_entries.end() || it->key != key) {
+        if (it != m_entries.end() && it->key == key) {
+            it->readOnly = readOnly;
+            found = true;
+        }
+        auto sit = lowerBound(m_schema, key);
+        if (sit != m_schema.end() && sit->key == key) {
+            sit->readOnly = readOnly;
+            found = true;
+        }
+        if (!found) {
             return makeError(ErrorCode::NotFound, "blackboard key not found", nameString(key));
         }
-        it->readOnly = readOnly;
         return {};
     });
 }

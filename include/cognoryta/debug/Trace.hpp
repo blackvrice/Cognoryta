@@ -35,6 +35,11 @@ enum class TraceKind : u8 {
     EventDropped,      // name = 이벤트 형식
     BudgetExhausted,   // index = BudgetStop
     Error,             // name = 오류 범주
+    BlackboardChanged, // name = 키 (v0.2.0)
+    HotReload,         // name = 정의 이름, index = 정책 (v0.2.0)
+    ObserverAbort,     // name = 노드 이름, index = 노드 번호 (v0.2.0)
+    SubtreeEnter,      // name = Subtree 이름 (v0.2.0)
+    SubtreeExit,       // name = Subtree 이름, status = 결과 (v0.2.0)
     Custom,
 };
 [[nodiscard]] const char* traceKindName(TraceKind k) noexcept;

@@ -18,6 +18,7 @@
 
 #include <functional>
 #include <span>
+#include <unordered_set>
 #include <vector>
 
 #include <cognoryta/core/Name.hpp>
@@ -42,6 +43,8 @@ struct EventBusConfig {
     u32 maxQueueSize = 65536;  // 대기 이벤트 한도
     u32 maxPublishDepth = 8;   // publish 안에서 publish 하는 재귀 깊이 한도
     u32 historyCapacity = 0;   // 최근 전달한 이벤트 기록 (0 = 기록 안 함)
+    bool coalesceDuplicates = false;        // true: enqueue 시 같은 (type, target) 대기 이벤트를 병합
+    bool preventSameTypeReentrancy = false; // true: 전달 중인 동일 이벤트 타입의 재진입 publish 거부
 };
 
 struct EventBusStats {
@@ -50,6 +53,7 @@ struct EventBusStats {
     u64 dispatched = 0;
     u64 dropped = 0;   // 큐가 가득 차거나 깊이를 넘어 버린 수
     u64 cancelled = 0;
+    u64 coalesced = 0; // 중복 병합된 이벤트 수
 };
 
 class EventBus {
@@ -67,6 +71,8 @@ public:
     VoidResult publish(const Event& event);
     // 큐에 넣는다. time = now() + delay. 반환: sequence (취소 키)
     Result<u64> enqueue(Event event, Duration delay = Duration{0});
+    // 같은 (type, target) 의 미취소 대기 이벤트가 있으면 payload · priority · 더 이른 시각으로 병합하고 기존 sequence 반환
+    Result<u64> enqueueCoalesced(Event event, Duration delay = Duration{0});
     bool cancel(u64 sequence);
     // 시각 now 까지의 이벤트를 최대 maxEvents 개 전달. sink 가 있으면 구독자 전달 뒤 각 이벤트를 sink 에도 넘긴다
     // (Agent 모듈이 target 이 있는 이벤트를 Agent 수신함으로 옮기는 데 쓴다).
@@ -93,7 +99,8 @@ private:
     EventBusConfig m_config;
     std::vector<Subscription> m_subs;
     std::vector<Event> m_queue; // 힙 (순서: priority, time, sequence)
-    std::vector<u64> m_cancelled;
+    std::unordered_set<u64> m_cancelled;
+    std::vector<Name> m_activeTypes; // 재진입 감지용
     usize m_cancelledInQueue = 0;
     std::vector<Event> m_history;
     usize m_historyHead = 0;

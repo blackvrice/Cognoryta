@@ -75,6 +75,7 @@ struct AgentDesc {
     AgentAffinity affinity = AgentAffinity::Any;
     bool localBlackboard = true;    // false 면 그룹/전역 Blackboard 를 직접 쓴다 (경량 Agent)
     bool wakeOnEvent = true;        // 이벤트를 받으면 다음 갱신에 바로 tick
+    bool eventDriven = false;       // true: 주기적 tick 없이 sleep 상태로 대기, 이벤트 또는 wake() 시에만 tick (v0.2.0)
     bool restartOnCompletion = false; // Behavior 가 끝나면 reset 해서 다시 (끝나도 Completed/Failed 로 멈추지 않음)
     u32 inboxCapacity = 64;         // 넘는 이벤트는 버리고 계수 (Event Storm 방지)
     u64 userData = 0;
@@ -156,9 +157,13 @@ public:
     VoidResult setPriority(AgentId id, i32 priority);
     VoidResult setUpdateInterval(AgentId id, Duration interval);
     VoidResult setMaxSteps(AgentId id, u32 steps);
-    VoidResult wake(AgentId id);      // 다음 갱신에 바로 tick
+    VoidResult sleep(AgentId id);     // Waiting(Sleeping) 상태로 전환 — 이벤트 또는 wake() 까지 tick 안 함 (v0.2.0)
+    VoidResult wake(AgentId id);      // 다음 갱신에 바로 tick (Sleeping 상태도 깨운다)
     VoidResult suspendGroup(GroupId group);
     VoidResult resumeGroup(GroupId group);
+    VoidResult setGroupUpdateInterval(GroupId group, Duration interval);
+    VoidResult setGroupEnabled(GroupId group, bool enabled);
+    VoidResult wakeGroup(GroupId group);
 
     // --- 조회 ---
     [[nodiscard]] Result<AgentState> state(AgentId id) const;
@@ -178,6 +183,8 @@ public:
 
     // 결정론 상태 해시 (Agent 순서 · 상태 · Blackboard · Behavior). 같은 입력 → 같은 값 (같은 플랫폼 · 빌드).
     [[nodiscard]] u64 stateHash() const;
+    // 외부 디버거 · Visual Editor 용 현재 World · Agent 상태 JSON 스냅샷 (v0.2.0)
+    [[nodiscard]] std::string debugSnapshotJson() const;
 
 private:
     friend class Scheduler;
@@ -190,8 +197,11 @@ private:
         bool enabled = true;
         bool pendingDestroy = false;
         bool wakeOnEvent = true;
+        bool eventDriven = false;
+        bool sleeping = false;
         bool restartOnCompletion = false;
         i32 priority = 0;
+        u32 deferredFrames = 0; // 우선순위 기아 방지용 에이징 카운터 (v0.2.0)
         u32 maxSteps = 4096;
         Duration interval{0};
         Duration nextUpdate{0};

@@ -18,10 +18,12 @@ Environment → Perception → Knowledge/Blackboard/Memory → Reasoning → Dec
 Axiontela (Base · Task)
    └── Core          core · value · context · blackboard · event · debug · profiling
          └── Action  condition · action (+ Behavior 인터페이스)
-               ├── StateMachine
-               ├── BehaviorTree
-               └── Agent        agent(World) · scheduler
-                     └── CAPI   (Agent · StateMachine · BehaviorTree 를 PRIVATE 로)
+               ├── StateMachine     FSM · HFSM · Statechart · StackStateMachine
+               ├── BehaviorTree     고급 BT · Observer Abort · Subtree
+               ├── Agent            agent(World) · scheduler
+               ├── Hybrid           (StateMachine · BehaviorTree 선택 통합)
+               ├── Serialization    (StateMachine · BehaviorTree Binary/JSON 직렬화)
+               └── CAPI             (위 전부 PRIVATE)
 ```
 
 - 그래프는 `cmake/CognorytaModules.cmake` 한 곳에서 정의하고, `tools/check_module_deps.cmake`가 `#include`로 검증합니다(순환 · 역방향 · 플랫폼 헤더 · 다른 SDK 금지).

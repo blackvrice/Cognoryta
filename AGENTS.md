@@ -35,6 +35,5 @@
 | 시험 시나리오 공용 | `tests/support/Scenario.hpp` (벤치마크도 사용) |
 
 ## 현재 작업 · 다음 작업
-- 0.1.0: 게시 (https://github.com/blackvrice/Cognoryta/releases/tag/v0.1.0 — windows-x64-msvc 패키지). CI 는 Windows · Linux · macOS (arm64 · x64) 모두 통과. 쓰는 곳: Sandbox `BehaviorSystem` (Sandbox ADR-0299 — `TransitionOrder::Unified`).
-- 막힌 것: Linux 패키지 — Axiontela 0.1.0 Linux 패키지가 -fPIC 아님 (Axiontela 쪽 수정 필요). 남은 것은 [ROADMAP.md](ROADMAP.md) "0.1.0 이후 바로 할 일".
-- 다음 기능 버전은 0.2.0(HFSM · BT 확장 · 정의 직렬화).
+- 0.2.0: Axiontela 0.3.0 업그레이드 · HFSM · 병렬 Statechart · History · Stack FSM · 고급 BT · Observer Abort · Subtree / Dynamic Subtree · Hybrid(FSM↔BT) · Serialization(Binary/JSON) · Hot Reload · Event-Driven/Anti-Starvation Scheduler · C ABI v0.2 · Navoryta 선택적 어댑터 구현 및 Windows x64 Debug/Release/패키지 소비자 검증 완료.
+- 다음 기능 버전은 0.3.0(Decision Tree · Utility AI · Response Curve · Policy / Strategy · Explainability).

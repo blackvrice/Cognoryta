@@ -62,4 +62,12 @@ enum class Status : u8 {
     return s == Status::Success || s == Status::Failure || s == Status::Aborted;
 }
 
+// 실행 중 행동 정의 교체 정책 (FSM · BehaviorTree 공용, v0.2.0)
+enum class HotReloadPolicy : u8 {
+    Restart = 0,             // 새 정의로 교체하고 처음부터 시작
+    PreserveCompatibleState, // 현재 실행 상태가 새 정의와 호환되면 유지 (불가 시 Rollback)
+    FinishCurrentAction,     // 실행 중인 Action 완료 후 안전한 경계에서 교체
+    CancelAndRestart,        // 실행 중인 Action 취소 후 새 정의로 처음부터 시작
+};
+
 } // namespace cognoryta

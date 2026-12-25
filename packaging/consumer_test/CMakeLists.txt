@@ -7,7 +7,7 @@
 cmake_minimum_required(VERSION 3.28)
 project(CognorytaConsumer LANGUAGES C CXX)
 
-find_package(Cognoryta 0.1 CONFIG REQUIRED COMPONENTS Core Agent StateMachine BehaviorTree)
+find_package(Cognoryta 0.2 CONFIG REQUIRED COMPONENTS Core Agent StateMachine BehaviorTree Hybrid Serialization)
 message(STATUS "Cognoryta ${Cognoryta_VERSION}: modules ${Cognoryta_MODULES}")
 
 set(CMAKE_CXX_STANDARD 23)

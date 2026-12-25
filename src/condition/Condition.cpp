@@ -410,4 +410,177 @@ std::string Condition::describe() const {
     return out;
 }
 
+std::vector<Name> Condition::referencedKeys() const {
+    std::vector<Name> keys;
+    if (!m_program) {
+        return keys;
+    }
+    for (const CondNode& n : m_program->nodes) {
+        switch (n.kind) {
+        case CondKind::IsTrue:
+        case CondKind::Exists:
+        case CondKind::Compare:
+        case CondKind::Range:
+        case CondKind::Elapsed:
+            if (n.key.valid()) {
+                keys.push_back(n.key);
+            }
+            break;
+        case CondKind::CompareKeys:
+            if (n.key.valid()) {
+                keys.push_back(n.key);
+            }
+            if (n.key2.valid()) {
+                keys.push_back(n.key2);
+            }
+            break;
+        default: break;
+        }
+    }
+    std::sort(keys.begin(), keys.end());
+    keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+    return keys;
+}
+
+std::vector<Name> Condition::referencedEvents() const {
+    std::vector<Name> evs;
+    if (!m_program) {
+        return evs;
+    }
+    for (const CondNode& n : m_program->nodes) {
+        if (n.kind == CondKind::Event && n.key.valid()) {
+            evs.push_back(n.key);
+        }
+    }
+    std::sort(evs.begin(), evs.end());
+    evs.erase(std::unique(evs.begin(), evs.end()), evs.end());
+    return evs;
+}
+
+ConditionSpec Condition::exportSpec() const {
+    ConditionSpec spec;
+    if (!m_program) {
+        return spec;
+    }
+    spec.root = m_program->root;
+    spec.nodes.reserve(m_program->nodes.size());
+    for (const CondNode& n : m_program->nodes) {
+        ConditionNodeDesc d;
+        d.kind = static_cast<ConditionKind>(n.kind);
+        d.op = n.op;
+        d.constant = n.constant;
+        d.key = n.key;
+        d.key2 = n.key2;
+        d.value = n.value;
+        d.lo = n.lo;
+        d.hi = n.hi;
+        d.duration = n.d;
+        for (u32 k = 0; k < n.count; ++k) {
+            d.children.push_back(m_program->children[n.first + k]);
+        }
+        spec.nodes.push_back(std::move(d));
+    }
+    return spec;
+}
+
+Result<Condition> Condition::fromSpec(const ConditionSpec& spec, const ConditionRegistry* registry) {
+    if (spec.nodes.empty()) {
+        return Condition{};
+    }
+    if (spec.root >= spec.nodes.size()) {
+        return makeError(ErrorCode::ValidationFailed, "condition spec root out of range");
+    }
+    auto p = std::make_shared<ConditionProgram>();
+    p->root = spec.root;
+    p->nodes.reserve(spec.nodes.size());
+    for (usize i = 0; i < spec.nodes.size(); ++i) {
+        const ConditionNodeDesc& d = spec.nodes[i];
+        CondNode n;
+        n.kind = static_cast<CondKind>(d.kind);
+        n.op = d.op;
+        n.constant = d.constant;
+        n.key = d.key;
+        n.key2 = d.key2;
+        n.value = d.value;
+        n.lo = d.lo;
+        n.hi = d.hi;
+        n.d = d.duration;
+        n.first = static_cast<u32>(p->children.size());
+        n.count = static_cast<u32>(d.children.size());
+        for (u32 c : d.children) {
+            if (c >= spec.nodes.size()) {
+                return makeError(ErrorCode::ValidationFailed, "condition child index out of range");
+            }
+            p->children.push_back(c);
+        }
+        if (n.kind == CondKind::Custom) {
+            ConditionFn fn = registry != nullptr ? registry->find(n.key) : nullptr;
+            if (!fn) {
+                return makeError(ErrorCode::NotFound, "custom condition not registered", nameString(n.key));
+            }
+            n.fn = static_cast<u32>(p->fns.size());
+            p->fns.push_back(std::move(fn));
+        }
+        p->nodes.push_back(std::move(n));
+    }
+    // 순환 및 깊이 검증 (DFS)
+    std::vector<u8> color(p->nodes.size(), 0); // 0=미방문, 1=진행중, 2=완료
+    u32 maxDepth = 0;
+    auto dfs = [&](auto& self, u32 idx, u32 depth) -> VoidResult {
+        if (depth > Condition::kMaxDepth) {
+            return makeError(ErrorCode::ValidationFailed, "condition depth limit exceeded");
+        }
+        if (color[idx] == 1) {
+            return makeError(ErrorCode::ValidationFailed, "cycle detected in condition spec");
+        }
+        if (color[idx] == 2) {
+            return {};
+        }
+        color[idx] = 1;
+        maxDepth = std::max(maxDepth, depth);
+        const CondNode& n = p->nodes[idx];
+        for (u32 k = 0; k < n.count; ++k) {
+            if (auto r = self(self, p->children[n.first + k], depth + 1); !r) {
+                return r;
+            }
+        }
+        color[idx] = 2;
+        return {};
+    };
+    if (auto r = dfs(dfs, p->root, 1); !r) {
+        return std::unexpected(r.error());
+    }
+    p->depth = maxDepth;
+    p->valid = true;
+    return Condition(std::move(p));
+}
+
+VoidResult ConditionRegistry::add(Name id, ConditionFn fn) {
+    if (!id.valid() || !fn) {
+        return makeError(ErrorCode::InvalidArgument, "invalid condition id or function");
+    }
+    auto [it, inserted] = m_fns.try_emplace(id, std::move(fn));
+    if (!inserted) {
+        return makeError(ErrorCode::AlreadyExists, "condition already registered", nameString(id));
+    }
+    return {};
+}
+
+VoidResult ConditionRegistry::replace(Name id, ConditionFn fn) {
+    if (!id.valid() || !fn) {
+        return makeError(ErrorCode::InvalidArgument, "invalid condition id or function");
+    }
+    m_fns[id] = std::move(fn);
+    return {};
+}
+
+bool ConditionRegistry::remove(Name id) {
+    return m_fns.erase(id) > 0;
+}
+
+ConditionFn ConditionRegistry::find(Name id) const {
+    auto it = m_fns.find(id);
+    return it != m_fns.end() ? it->second : nullptr;
+}
+
 } // namespace cognoryta

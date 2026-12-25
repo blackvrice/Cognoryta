@@ -41,6 +41,7 @@ const char* agentStateName(AgentState s) noexcept {
 World::World(WorldConfig config)
     : m_config(config), m_actions(std::make_shared<ActionRegistry>()), m_global(std::make_shared<Blackboard>()),
       m_events(config.events) {
+    m_global->setScope(BlackboardScope::Global);
     if (config.traceCapacity > 0) {
         m_trace = std::make_unique<TraceBuffer>(config.traceCapacity);
     }
@@ -163,8 +164,16 @@ void World::deliver(u32 d, const Event& e) {
         return;
     }
     c.inbox.push_back(e);
-    if (m_hot[d].wakeOnEvent && m_hot[d].nextUpdate > m_now) {
-        m_hot[d].nextUpdate = m_now;
+    if (m_hot[d].wakeOnEvent) {
+        if (m_hot[d].sleeping) {
+            m_hot[d].sleeping = false;
+            if (m_hot[d].state == AgentState::Waiting) {
+                m_hot[d].state = AgentState::Idle;
+            }
+        }
+        if (m_hot[d].nextUpdate > m_now) {
+            m_hot[d].nextUpdate = m_now;
+        }
     }
 }
 
@@ -200,6 +209,7 @@ Result<GroupId> World::createGroup(Name name) {
             g.alive = true;
             g.name = name;
             g.blackboard = std::make_shared<Blackboard>(m_global);
+            g.blackboard->setScope(BlackboardScope::Group);
             g.blackboard->setTime(m_now);
             return GroupId{i, g.generation};
         }
@@ -208,6 +218,7 @@ Result<GroupId> World::createGroup(Name name) {
     g.alive = true;
     g.name = name;
     g.blackboard = std::make_shared<Blackboard>(m_global);
+    g.blackboard->setScope(BlackboardScope::Group);
     g.blackboard->setTime(m_now);
     m_groups.push_back(std::move(g));
     m_groups.back().generation = 1; // 세대 0 은 쓰지 않는다 (toU64() == 0 은 null)
@@ -294,7 +305,12 @@ Result<AgentId> World::createAgent(const AgentDesc& desc, std::unique_ptr<Behavi
     h.state = behavior ? AgentState::Created : AgentState::Idle;
     h.affinity = desc.affinity;
     h.wakeOnEvent = desc.wakeOnEvent;
+    h.eventDriven = desc.eventDriven;
+    h.sleeping = desc.eventDriven;
     h.restartOnCompletion = desc.restartOnCompletion;
+    if (desc.eventDriven) {
+        h.state = AgentState::Waiting;
+    }
     h.priority = desc.priority;
     h.maxSteps = desc.maxStepsPerTick;
     h.interval = desc.updateInterval;
@@ -309,6 +325,7 @@ Result<AgentId> World::createAgent(const AgentDesc& desc, std::unique_ptr<Behavi
     if (desc.localBlackboard) {
         std::shared_ptr<Blackboard> parent = groupIdx != kNoIndex ? m_groups[groupIdx].blackboard : m_global;
         c.blackboard = std::make_shared<Blackboard>(std::move(parent));
+        c.blackboard->setScope(BlackboardScope::Agent);
         c.blackboard->setTime(m_now);
     }
     c.behavior = std::move(behavior);
@@ -514,6 +531,19 @@ VoidResult World::setMaxSteps(AgentId id, u32 steps) {
     return {};
 }
 
+VoidResult World::sleep(AgentId id) {
+    if (m_ticking) {
+        return duringTick();
+    }
+    const u32 d = denseIndex(id);
+    if (d == kNoIndex) {
+        return notFound(id);
+    }
+    m_hot[d].sleeping = true;
+    m_hot[d].state = AgentState::Waiting;
+    return {};
+}
+
 VoidResult World::wake(AgentId id) {
     if (m_ticking) {
         return duringTick();
@@ -521,6 +551,10 @@ VoidResult World::wake(AgentId id) {
     const u32 d = denseIndex(id);
     if (d == kNoIndex) {
         return notFound(id);
+    }
+    m_hot[d].sleeping = false;
+    if (m_hot[d].state == AgentState::Waiting) {
+        m_hot[d].state = AgentState::Idle;
     }
     m_hot[d].nextUpdate = m_now;
     return {};
@@ -549,6 +583,51 @@ VoidResult World::resumeGroup(GroupId group) {
     for (const Hot& h : m_hot) {
         if (h.group == slot && !h.pendingDestroy) {
             if (auto r = resume(h.id); !r) {
+                return r;
+            }
+        }
+    }
+    return {};
+}
+
+VoidResult World::setGroupUpdateInterval(GroupId group, Duration interval) {
+    const u32 slot = groupSlot(group);
+    if (slot == kNoIndex) {
+        return makeError(ErrorCode::NotFound, "group not found");
+    }
+    for (const Hot& h : m_hot) {
+        if (h.group == slot && !h.pendingDestroy) {
+            if (auto r = setUpdateInterval(h.id, interval); !r) {
+                return r;
+            }
+        }
+    }
+    return {};
+}
+
+VoidResult World::setGroupEnabled(GroupId group, bool enabled) {
+    const u32 slot = groupSlot(group);
+    if (slot == kNoIndex) {
+        return makeError(ErrorCode::NotFound, "group not found");
+    }
+    for (const Hot& h : m_hot) {
+        if (h.group == slot && !h.pendingDestroy) {
+            if (auto r = setEnabled(h.id, enabled); !r) {
+                return r;
+            }
+        }
+    }
+    return {};
+}
+
+VoidResult World::wakeGroup(GroupId group) {
+    const u32 slot = groupSlot(group);
+    if (slot == kNoIndex) {
+        return makeError(ErrorCode::NotFound, "group not found");
+    }
+    for (const Hot& h : m_hot) {
+        if (h.group == slot && !h.pendingDestroy) {
+            if (auto r = wake(h.id); !r) {
                 return r;
             }
         }
@@ -703,6 +782,29 @@ u64 World::stateHash() const {
         }
     }
     return h.value();
+}
+
+std::string World::debugSnapshotJson() const {
+    std::string out = "{\"frame\":" + std::to_string(m_frame) + ",\"time_ns\":" + std::to_string(m_now.count()) +
+                      ",\"agentCount\":" + std::to_string(agentCount()) + ",\"agents\":[";
+    bool first = true;
+    for (u32 d = 0; d < m_hot.size(); ++d) {
+        if (m_hot[d].pendingDestroy) {
+            continue;
+        }
+        if (!first) {
+            out += ',';
+        }
+        first = false;
+        const Hot& h = m_hot[d];
+        const Cold& c = m_cold[d];
+        out += "{\"id\":" + std::to_string(h.id.toU64()) + ",\"type\":\"" + nameString(c.type) + "\",\"state\":\"" +
+               agentStateName(h.state) + "\",\"status\":\"" + statusName(c.lastStatus) + "\",\"priority\":" +
+               std::to_string(h.priority) + ",\"ticks\":" + std::to_string(c.tickCount) + ",\"steps\":" +
+               std::to_string(c.lastSteps) + ",\"sleeping\":" + (h.sleeping ? "true" : "false") + "}";
+    }
+    out += "]}";
+    return out;
 }
 
 } // namespace cognoryta

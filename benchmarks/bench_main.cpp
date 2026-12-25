@@ -303,6 +303,90 @@ void benchTreeTick() {
     }));
 }
 
+// ---- v0.2.0 시나리오 (HFSM · BT 노드 규모 · Observer Abort · Hot Reload) ------------------------------------------
+void benchV020Features() {
+    if (!selected("v020") && !selected("HFSM") && !selected("BehaviorTree")) {
+        return;
+    }
+    // 1) HFSM 전이
+    StateMachineBuilder hb("BenchHFSM"_n);
+    hb.composite("Alive"_n, "Idle"_n)
+        .state({.id = "Idle"_n, .parent = "Alive"_n})
+        .composite("Combat"_n, "Search"_n, "Alive"_n)
+        .state({.id = "Search"_n, .parent = "Combat"_n})
+        .state({.id = "Attack"_n, .parent = "Combat"_n})
+        .initial("Alive"_n)
+        .onEvent("Idle"_n, "Combat"_n, "Engage"_n)
+        .onEvent("Search"_n, "Attack"_n, "Lock"_n)
+        .onEvent("Combat"_n, "Idle"_n, "Clear"_n);
+    auto hdef = hb.build().value();
+    StateMachine hfsm(hdef);
+    Blackboard hbb;
+    TickContext hctx;
+    hctx.blackboard = &hbb;
+    std::vector<Event> evEngage{Event{"Engage"_n}};
+    std::vector<Event> evClear{Event{"Clear"_n}};
+    bool toggle = false;
+    report(measure("HFSM.tick (nested transition)", "transition", 200, 5000, [&] {
+        hctx.inbox = toggle ? evClear : evEngage;
+        toggle = !toggle;
+        hfsm.tick(hctx);
+    }, 1, "transitions/s"));
+
+    // 2) BehaviorTree 노드 규모별 (10 / 50 / 100 / 500 / 1000)
+    ActionRegistry reg;
+    (void)reg.add(ActionDefinition::fromFunction("Step"_n, [](TickContext&) { return ActionStatus::Succeeded; }));
+    const std::vector<u32> nodeCounts = g_quick ? std::vector<u32>{10u, 50u} : std::vector<u32>{10u, 50u, 100u, 500u, 1000u};
+    for (u32 targetNodes : nodeCounts) {
+        BehaviorTreeBuilder b("ScaleBT"_n);
+        b.sequence();
+        for (u32 k = 1; k < targetNodes; ++k) {
+            b.action("Step"_n);
+        }
+        b.end();
+        auto def = b.build(reg).value();
+        BehaviorTree bt(def);
+        Blackboard bb;
+        TickContext ctx;
+        ctx.blackboard = &bb;
+        const std::string label = "BehaviorTree.tick (" + std::to_string(targetNodes) + " nodes)";
+        report(measure(label, "tick", 100, targetNodes >= 500 ? 200 : 2000, [&] {
+            bt.reset();
+            bt.tick(ctx);
+        }));
+    }
+
+    // 3) Observer Abort 반응
+    (void)reg.add(ActionDefinition::fromFunction("Hold"_n, [](TickContext&) { return ActionStatus::Running; }));
+    auto obsDef = BehaviorTreeBuilder("ObsBench"_n)
+                      .memorySelector()
+                          .guard(Condition::isTrue("alert"_n), AbortPolicy::LowerPriority)
+                              .action("Step"_n)
+                          .action("Hold"_n)
+                      .end()
+                      .build(reg)
+                      .value();
+    BehaviorTree obsTree(obsDef);
+    Blackboard obb;
+    (void)obb.set("alert"_n, Value(false));
+    TickContext octx;
+    octx.blackboard = &obb;
+    report(measure("BehaviorTree.observerAbort (trigger)", "abort", 100, 1000, [&] {
+        obsTree.reset();
+        (void)obb.set("alert"_n, Value(false));
+        obsTree.tick(octx);
+        (void)obb.set("alert"_n, Value(true));
+        obsTree.tick(octx);
+    }));
+
+    // 4) Hot Reload (PreserveCompatibleState)
+    auto hdef2 = hb.revision(2).build().value();
+    report(measure("StateMachine.hotReload (preserve)", "reload", 100, 1000, [&] {
+        (void)hfsm.reload(hdef2, HotReloadPolicy::PreserveCompatibleState, &hctx);
+        (void)hfsm.reload(hdef, HotReloadPolicy::PreserveCompatibleState, &hctx);
+    }, 2, "reloads/s"));
+}
+
 // ---- Agent 규모 ---------------------------------------------------------------------------------------------------
 void benchScale(u32 agents, u32 workers, bool light, u32 frames) {
     const std::string name = std::string(light ? "World.update light " : "World.update mixed ") +
@@ -457,18 +541,20 @@ int main(int argc, char** argv) {
     benchEvents();
     benchStateMachine();
     benchTreeTick();
+    benchV020Features();
     const u32 hw = std::max(2u, std::min(8u, std::thread::hardware_concurrency()));
     if (g_quick) {
         benchScale(100, 0, false, 5);
         benchScale(1000, 2, false, 5);
         benchScale(1000, 0, true, 5);
     } else {
-        for (u32 n : {100u, 1000u, 10000u, 100000u}) {
-            benchScale(n, 0, false, n >= 100000 ? 20 : 100);
-            benchScale(n, hw, false, n >= 100000 ? 20 : 100);
+        for (u32 n : {1u, 100u, 500u, 1000u, 5000u, 10000u, 50000u}) {
+            benchScale(n, 0, false, n >= 50000 ? 30 : 100);
+            if (n >= 1000) {
+                benchScale(n, hw, false, n >= 50000 ? 30 : 100);
+            }
         }
-        benchScale(100000, 0, true, 20);
-        benchScale(1000000, 0, true, 10);
+        benchScale(50000, 0, true, 30);
     }
     benchDeterminism();
 #if defined(COGNORYTA_BENCH_CAPI)

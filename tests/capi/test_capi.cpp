@@ -50,7 +50,7 @@ TEST_CASE("C ABI: version, errors and names") {
     CHECK(cognoryta_check_abi(COGNORYTA_C_ABI_VERSION));
     CHECK_FALSE(cognoryta_check_abi(COGNORYTA_C_ABI_VERSION + 1));
     CHECK_FALSE(cognoryta_check_abi(COGNORYTA_C_ABI_VERSION + (1u << 16)));
-    CHECK(std::string(cognoryta_version_string()) == "0.1.0");
+    CHECK(std::string(cognoryta_version_string()) == "0.2.0");
     CHECK(std::string(cognoryta_result_string(COGNORYTA_ERROR_NOT_FOUND)) == "not found");
     CHECK(N("") == 0);
     CHECK(std::string(cognoryta_last_error()).size() > 0);

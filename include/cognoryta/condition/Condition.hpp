@@ -22,6 +22,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <cognoryta/context/Context.hpp>
@@ -37,6 +38,54 @@ enum class CompareOp : u8 { Equal = 0, NotEqual, Less, LessEqual, Greater, Great
 [[nodiscard]] bool compareValues(const Value& a, CompareOp op, const Value& b) noexcept;
 
 using ConditionFn = std::function<bool(const TickContext&)>;
+
+// 직렬화 · 검사기용 조건 노드 설명 (함수 포인터는 저장하지 않고 Custom ID 로만 식별)
+enum class ConditionKind : u8 {
+    Constant = 0,
+    IsTrue,
+    Exists,
+    Compare,
+    CompareKeys,
+    Range,
+    Elapsed,
+    Event,
+    Custom,
+    And,
+    Or,
+    Not,
+    Xor,
+};
+
+struct ConditionNodeDesc {
+    ConditionKind kind = ConditionKind::Constant;
+    CompareOp op = CompareOp::Equal;
+    bool constant = true;
+    Name key;
+    Name key2;
+    Value value;
+    f64 lo = 0;
+    f64 hi = 0;
+    Duration duration{0};
+    std::vector<u32> children;
+};
+
+struct ConditionSpec {
+    std::vector<ConditionNodeDesc> nodes;
+    u32 root = 0;
+};
+
+// Custom Condition 을 안정적인 ID 로 등록 · 역직렬화 시 재연결한다.
+class ConditionRegistry {
+public:
+    VoidResult add(Name id, ConditionFn fn);
+    VoidResult replace(Name id, ConditionFn fn);
+    bool remove(Name id);
+    [[nodiscard]] ConditionFn find(Name id) const;
+    [[nodiscard]] usize size() const noexcept { return m_fns.size(); }
+
+private:
+    std::unordered_map<Name, ConditionFn> m_fns;
+};
 
 namespace detail {
 struct ConditionProgram;
@@ -74,6 +123,13 @@ public:
     [[nodiscard]] u32 depth() const noexcept;
     [[nodiscard]] usize nodeCount() const noexcept;
     [[nodiscard]] std::string describe() const;
+    // 조건이 참조하는 Blackboard 키 · 이벤트 목록 (중복 제거, 정렬) — Observer Abort 구독용
+    [[nodiscard]] std::vector<Name> referencedKeys() const;
+    [[nodiscard]] std::vector<Name> referencedEvents() const;
+    // 직렬화용 구조 내보내기 / 복원 (Custom 조건은 ConditionRegistry 에서 ID 로 재연결)
+    [[nodiscard]] ConditionSpec exportSpec() const;
+    [[nodiscard]] static Result<Condition> fromSpec(const ConditionSpec& spec,
+                                                    const ConditionRegistry* registry = nullptr);
 
 private:
     friend struct ConditionAccess;

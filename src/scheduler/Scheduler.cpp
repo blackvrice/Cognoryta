@@ -53,20 +53,27 @@ bool tickable(AgentState s) noexcept {
 } // namespace
 
 struct Scheduler::Impl {
-    std::unique_ptr<axiontela::JobSystem> jobs;
+    std::unique_ptr<axiontela::JobSystem> ownedJobs;
+    axiontela::JobSystem* jobs = nullptr;
     std::unique_ptr<Executor> async;
     std::vector<u8> ticked;     // 조밀 번호 → 이번 갱신에 tick 했나
     std::vector<u8> budgetHit;
     std::vector<u32> parallel;
     std::vector<u32> serial;
+    std::vector<Error> commandErrors; // 용량 재사용 (매 update 할당 제거)
     Duration dt{0};
 };
 
 Scheduler::Scheduler(World& world, SchedulerConfig config)
     : m_world(world), m_config(config), m_impl(std::make_unique<Impl>()), m_latency(config.latencySamples) {
 #if COGNORYTA_MULTITHREADING_ENABLED
-    if (m_config.workerThreads > 0 && !m_config.deterministic) {
-        m_impl->jobs = std::make_unique<axiontela::JobSystem>(m_config.workerThreads);
+    if (!m_config.deterministic || m_config.deterministicParallel) {
+        if (m_config.externalJobs != nullptr) {
+            m_impl->jobs = m_config.externalJobs;
+        } else if (m_config.workerThreads > 0) {
+            m_impl->ownedJobs = std::make_unique<axiontela::JobSystem>(m_config.workerThreads);
+            m_impl->jobs = m_impl->ownedJobs.get();
+        }
     }
     if (m_config.asyncWorkerThreads > 0) {
         m_impl->async = std::make_unique<JobSystemExecutor>(m_config.asyncWorkerThreads);
@@ -135,6 +142,11 @@ void Scheduler::tickAgent(u32 d, bool callerThread, UpdateStats*) {
         COGNORYTA_TRACE(ctx, TraceKind::AgentState, c.type, static_cast<u8>(s), static_cast<u32>(next));
         h.state = next;
     }
+    h.deferredFrames = 0;
+    if (h.eventDriven && s == Status::Running && c.inbox.empty()) {
+        h.sleeping = true;
+        h.state = AgentState::Waiting;
+    }
     h.nextUpdate = w.m_now + h.interval;
     COGNORYTA_TRACE(ctx, TraceKind::AgentTick, c.type, static_cast<u8>(s), 0, Name{},
                     static_cast<f64>(budget.used()));
@@ -180,7 +192,7 @@ UpdateStats Scheduler::update(Duration dt) {
     const u32 n = static_cast<u32>(w.m_hot.size());
     for (u32 d = 0; d < n; ++d) {
         const World::Hot& h = w.m_hot[d];
-        if (!h.enabled || h.pendingDestroy || !tickable(h.state) || !w.m_cold[d].behavior) {
+        if (!h.enabled || h.pendingDestroy || h.sleeping || !tickable(h.state) || !w.m_cold[d].behavior) {
             continue;
         }
         if (h.nextUpdate <= w.m_now) {
@@ -189,11 +201,15 @@ UpdateStats Scheduler::update(Duration dt) {
     }
     st.dueAgents = static_cast<u32>(m_due.size());
     if (m_config.maxAgentsPerUpdate > 0 && m_due.size() > m_config.maxAgentsPerUpdate) {
-        auto before = [&w](u32 a, u32 b) {
+        const bool aging = m_config.starvationAging;
+        const i64 boost = static_cast<i64>(m_config.agingBoostPerFrame);
+        auto before = [&w, aging, boost](u32 a, u32 b) {
             const World::Hot& x = w.m_hot[a];
             const World::Hot& y = w.m_hot[b];
-            if (x.priority != y.priority) {
-                return x.priority > y.priority;
+            const i64 px = static_cast<i64>(x.priority) + (aging ? static_cast<i64>(x.deferredFrames) * boost : 0);
+            const i64 py = static_cast<i64>(y.priority) + (aging ? static_cast<i64>(y.deferredFrames) * boost : 0);
+            if (px != py) {
+                return px > py;
             }
             if (x.nextUpdate != y.nextUpdate) {
                 return x.nextUpdate < y.nextUpdate;
@@ -202,6 +218,11 @@ UpdateStats Scheduler::update(Duration dt) {
         };
         std::partial_sort(m_due.begin(), m_due.begin() + m_config.maxAgentsPerUpdate, m_due.end(), before);
         st.deferredAgents = static_cast<u32>(m_due.size() - m_config.maxAgentsPerUpdate);
+        if (aging) {
+            for (usize k = m_config.maxAgentsPerUpdate; k < m_due.size(); ++k) {
+                ++w.m_hot[m_due[k]].deferredFrames;
+            }
+        }
         m_due.resize(m_config.maxAgentsPerUpdate);
     }
 
@@ -211,7 +232,8 @@ UpdateStats Scheduler::update(Duration dt) {
     {
         ProfileScope p("cognoryta.tick", &m_stats.tick);
         w.m_ticking = true;
-        const bool parallel = m_impl->jobs && m_impl->jobs->workerCount() > 0 && !m_config.deterministic &&
+        const bool allowParallel = !m_config.deterministic || m_config.deterministicParallel;
+        const bool parallel = m_impl->jobs && m_impl->jobs->workerCount() > 0 && allowParallel &&
                               m_due.size() >= static_cast<usize>(m_config.minAgentsPerJob) * 2;
         if (parallel) {
             m_impl->parallel.clear();
@@ -225,7 +247,7 @@ UpdateStats Scheduler::update(Duration dt) {
                 }
             }
             const auto& list = m_impl->parallel;
-            axiontela::parallelFor(m_impl->jobs.get(), list.size(), m_config.minAgentsPerJob,
+            axiontela::parallelFor(m_impl->jobs, list.size(), m_config.minAgentsPerJob,
                                    [this, &list](usize b, usize e) {
                                        for (usize k = b; k < e; ++k) {
                                            tickAgent(list[k], false, nullptr);
@@ -251,7 +273,8 @@ UpdateStats Scheduler::update(Duration dt) {
     // 5. 지연 명령 (Agent 순서)
     {
         ProfileScope p("cognoryta.commands", &m_stats.commands);
-        std::vector<Error> errors;
+        std::vector<Error>& errors = m_impl->commandErrors;
+        errors.clear();
         auto handler = [&w, &errors](const CommandBuffer::AgentCommand& c) {
             if (auto r = w.agentCommand(c); !r) {
                 errors.push_back(r.error());
@@ -293,6 +316,9 @@ UpdateStats Scheduler::update(Duration dt) {
     st.elapsedNs = monotonicNanoseconds() - startNs;
     m_latency.add(st.elapsedNs);
     m_stats.agentTicks += st.updatedAgents;
+    m_stats.totalBudgetExhausted += st.budgetExhausted;
+    m_stats.totalDeferredAgents += st.deferredAgents;
+    m_stats.totalEventsDispatched += st.eventsDispatched;
     ++m_stats.updates;
     return st;
 }

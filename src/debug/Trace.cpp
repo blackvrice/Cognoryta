@@ -20,6 +20,11 @@ const char* traceKindName(TraceKind k) noexcept {
     case TraceKind::EventDropped: return "EventDropped";
     case TraceKind::BudgetExhausted: return "BudgetExhausted";
     case TraceKind::Error: return "Error";
+    case TraceKind::BlackboardChanged: return "BlackboardChanged";
+    case TraceKind::HotReload: return "HotReload";
+    case TraceKind::ObserverAbort: return "ObserverAbort";
+    case TraceKind::SubtreeEnter: return "SubtreeEnter";
+    case TraceKind::SubtreeExit: return "SubtreeExit";
     case TraceKind::Custom: return "Custom";
     }
     return "?";

@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 env:
-  AXIONTELA_REF: v0.1.0 # SOURCE 모드 작업 (ARM64 · 새니타이저 · 공유) 용 — axiontela.lock.json 의 버전과 같아야 한다
+  AXIONTELA_REF: v0.3.0 # SOURCE 모드 작업 (ARM64 · 새니타이저 · 공유) 용 — axiontela.lock.json 의 버전과 같아야 한다
 
 jobs:
   lint:

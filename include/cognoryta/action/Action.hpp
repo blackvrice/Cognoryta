@@ -146,6 +146,7 @@ public:
     VoidResult replace(ActionDefinition definition); // 있으면 바꾼다 (이미 실행 중인 인스턴스는 옛 정의를 계속 쓴다)
     bool remove(Name id);
     [[nodiscard]] std::shared_ptr<const ActionDefinition> find(Name id) const;
+    [[nodiscard]] std::vector<Name> ids() const;
     [[nodiscard]] usize size() const noexcept { return m_defs.size(); }
 
 private:
@@ -197,6 +198,8 @@ private:
     ActionResult m_result;
     Duration m_firstStart{0};
     Duration m_retryAt{0};
+    Duration m_suspendedAt{0};
+    Duration m_pausedDuration{0};
     bool m_waitingRetry = false;
 };
 

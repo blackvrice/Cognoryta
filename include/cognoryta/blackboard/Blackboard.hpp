@@ -41,7 +41,17 @@
 
 namespace cognoryta::inline COGNORYTA_ABI_NAMESPACE {
 
+enum class BlackboardScope : u8 { Local = 0, Subtree, Tree, Agent, Group, Global };
+[[nodiscard]] const char* blackboardScopeName(BlackboardScope scope) noexcept;
+
 enum class ChangeKind : u8 { Set = 0, Removed, Expired, Restored };
+
+struct KeySchema {
+    Name key;
+    ValueType type = ValueType::None;
+    Value defaultValue;
+    bool readOnly = false;
+};
 
 struct BlackboardChange {
     Name key;
@@ -65,6 +75,16 @@ public:
     BlackboardSnapshot() = default;
     [[nodiscard]] std::span<const BlackboardEntry> entries() const noexcept;
     [[nodiscard]] const Value* find(Name key) const noexcept;
+    [[nodiscard]] bool has(Name key) const noexcept { return find(key) != nullptr; }
+    template <class T>
+    [[nodiscard]] std::optional<T> get(const Key<T>& key) const {
+        if (const Value* v = find(key.name)) {
+            if (const T* p = v->template get<T>()) {
+                return *p;
+            }
+        }
+        return std::nullopt;
+    }
     [[nodiscard]] u64 revision() const noexcept { return m_revision; }
     [[nodiscard]] usize size() const noexcept { return m_entries ? m_entries->size() : 0; }
 
@@ -91,6 +111,14 @@ public:
     public:
         Batch& set(Name key, Value value, SetOptions options);
         Batch& set(Name key, Value value) { return set(key, std::move(value), SetOptions{}); }
+        template <class T>
+        Batch& set(const Key<T>& key, std::type_identity_t<T> value, SetOptions options) {
+            return set(key.name, Value(std::move(value)), options);
+        }
+        template <class T>
+        Batch& set(const Key<T>& key, std::type_identity_t<T> value) {
+            return set(key.name, Value(std::move(value)), SetOptions{});
+        }
         Batch& remove(Name key);
         [[nodiscard]] usize size() const noexcept { return m_ops.size(); }
 
@@ -113,6 +141,8 @@ public:
     [[nodiscard]] Blackboard* parent() const noexcept { return m_parent.get(); }
     [[nodiscard]] const std::shared_ptr<Blackboard>& parentShared() const noexcept { return m_parent; }
     [[nodiscard]] Concurrency concurrency() const noexcept { return m_concurrency; }
+    [[nodiscard]] BlackboardScope scope() const noexcept { return m_scope; }
+    void setScope(BlackboardScope scope) noexcept { m_scope = scope; }
 
     // --- 스키마 ---
     // 키의 타입을 고정하고 기본값을 준다 (기본값이 None 이 아니면 타입이 같아야 한다). 이미 다른 타입으로 선언됐으면 AlreadyExists.
@@ -126,6 +156,14 @@ public:
         return declare(key.name, Key<T>::type, Value{});
     }
     [[nodiscard]] std::optional<ValueType> declaredType(Name key) const;
+    [[nodiscard]] std::vector<KeySchema> schema() const;
+    // 선언된 기본값으로 초기 상태 복원 (미선언 로컬 키는 제거, 스키마 · 리스너 유지)
+    void resetToDefaults();
+
+    // --- Dirty 추적 ---
+    [[nodiscard]] std::vector<Name> dirtyKeys() const;
+    [[nodiscard]] bool isDirty(Name key) const;
+    void clearDirty();
 
     // --- 쓰기 (로컬) ---
     VoidResult set(Name key, Value value, SetOptions options);
@@ -211,6 +249,7 @@ private:
         Name key;
         ValueType type;
         Value defaultValue;
+        bool readOnly = false;
     };
     struct Listener {
         ListenerId id;
@@ -240,9 +279,11 @@ private:
 
     std::shared_ptr<Blackboard> m_parent;
     Concurrency m_concurrency;
+    BlackboardScope m_scope = BlackboardScope::Local;
     mutable std::shared_mutex m_mutex;
     std::vector<BlackboardEntry> m_entries; // 키 해시 순서
     std::vector<Schema> m_schema;           // 키 해시 순서
+    std::vector<Name> m_dirty;              // 변경된 키 (해시 순서, 중복 없음)
     std::vector<Listener> m_listeners;
     ListenerId m_nextListener = 1;
     u64 m_revision = 0;

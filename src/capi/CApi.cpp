@@ -12,7 +12,10 @@
 
 #include <cognoryta/behaviortree/BehaviorTree.hpp>
 #include <cognoryta/core/Version.hpp>
+#include <cognoryta/hybrid/HybridBehavior.hpp>
 #include <cognoryta/scheduler/Scheduler.hpp>
+#include <cognoryta/serialization/DefinitionSerializer.hpp>
+#include <cognoryta/statemachine/StackStateMachine.hpp>
 #include <cognoryta/statemachine/StateMachine.hpp>
 
 using namespace cognoryta;
@@ -369,6 +372,15 @@ extern "C" {
 uint32_t cognoryta_abi_version(void) {
     return COGNORYTA_C_ABI_VERSION;
 }
+uint64_t cognoryta_capabilities(void) {
+    uint64_t caps = COGNORYTA_CAP_HFSM | COGNORYTA_CAP_STATECHART | COGNORYTA_CAP_STACK_FSM |
+                    COGNORYTA_CAP_ADVANCED_BT | COGNORYTA_CAP_OBSERVER_ABORT | COGNORYTA_CAP_SUBTREE |
+                    COGNORYTA_CAP_HYBRID | COGNORYTA_CAP_SERIALIZATION | COGNORYTA_CAP_HOT_RELOAD;
+#if defined(COGNORYTA_MULTITHREADING_ENABLED) && COGNORYTA_MULTITHREADING_ENABLED
+    caps |= COGNORYTA_CAP_MULTITHREADING;
+#endif
+    return caps;
+}
 const char* cognoryta_version_string(void) {
     return COGNORYTA_VERSION_STRING;
 }
@@ -673,6 +685,29 @@ cognoryta_result cognoryta_blackboard_declare(cognoryta_blackboard* bb, cognoryt
 uint64_t cognoryta_blackboard_revision(const cognoryta_blackboard* bb) {
     return bb != nullptr ? bbOf(bb)->revision() : 0;
 }
+cognoryta_result cognoryta_blackboard_reset_defaults(cognoryta_blackboard* bb) {
+    return guarded([&] {
+        if (bb == nullptr) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "blackboard is null");
+        }
+        bbOf(bb)->resetToDefaults();
+        return COGNORYTA_OK;
+    });
+}
+cognoryta_bool cognoryta_blackboard_is_dirty(const cognoryta_blackboard* bb, cognoryta_name key) {
+    return guardedValue<cognoryta_bool>(0, [&]() -> cognoryta_bool {
+        return (bb != nullptr && bbOf(bb)->isDirty(Name::fromHash(key))) ? 1 : 0;
+    });
+}
+cognoryta_result cognoryta_blackboard_clear_dirty(cognoryta_blackboard* bb) {
+    return guarded([&] {
+        if (bb == nullptr) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "blackboard is null");
+        }
+        bbOf(bb)->clearDirty();
+        return COGNORYTA_OK;
+    });
+}
 
 // ---- Condition -------------------------------------------------------------------------------------------------
 cognoryta_condition* cognoryta_condition_constant(cognoryta_bool value) {
@@ -789,6 +824,12 @@ cognoryta_result cognoryta_fsm_builder_add_state(cognoryta_fsm_builder* b, const
         s.activity = Name::fromHash(d.activity);
         s.final = d.is_final != 0;
         s.finalStatus = static_cast<Status>(d.final_status);
+        if (d.kind >= COGNORYTA_STATE_SIMPLE && d.kind <= COGNORYTA_STATE_FINAL) {
+            s.kind = static_cast<StateKind>(d.kind);
+        }
+        s.parent = Name::fromHash(d.parent);
+        s.initialChild = Name::fromHash(d.initial_child);
+        s.historyDefault = Name::fromHash(d.history_default);
         void* user = d.user_data;
         auto wrap = [user](cognoryta_state_fn fn) -> StateCallback {
             if (fn == nullptr) {
@@ -809,7 +850,7 @@ cognoryta_result cognoryta_fsm_builder_add_transition(cognoryta_fsm_builder* b, 
         if (b == nullptr || !readDesc(in, d)) {
             return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "builder or desc is null, or struct_size is 0");
         }
-        if (d.trigger < COGNORYTA_TRIGGER_CONDITION || d.trigger > COGNORYTA_TRIGGER_ACTIVITY_FINISHED) {
+        if (d.trigger < COGNORYTA_TRIGGER_CONDITION || d.trigger > COGNORYTA_TRIGGER_COMPLETION) {
             return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "invalid trigger");
         }
         TransitionDesc t;
@@ -822,7 +863,13 @@ cognoryta_result cognoryta_fsm_builder_add_transition(cognoryta_fsm_builder* b, 
         }
         t.timeout = ns(d.timeout);
         t.priority = d.priority;
-        t.kind = d.internal != 0 ? TransitionKind::Internal : TransitionKind::External;
+        if (d.kind == COGNORYTA_TRANSITION_LOCAL) {
+            t.kind = TransitionKind::Local;
+        } else if (d.kind == COGNORYTA_TRANSITION_INTERNAL || d.internal != 0) {
+            t.kind = TransitionKind::Internal;
+        } else {
+            t.kind = TransitionKind::External;
+        }
         b->builder.transition(std::move(t));
         return COGNORYTA_OK;
     });
@@ -892,8 +939,75 @@ cognoryta_result cognoryta_bt_builder_open(cognoryta_bt_builder* b, cognoryta_bt
         case COGNORYTA_BT_REPEAT: t.repeat(param, n); break;
         case COGNORYTA_BT_RETRY: t.retry(param, n); break;
         case COGNORYTA_BT_TIMEOUT: t.timeout(ns(duration), n); break;
+        case COGNORYTA_BT_MEMORY_SEQUENCE: t.memorySequence(n); break;
+        case COGNORYTA_BT_MEMORY_SELECTOR: t.memorySelector(n); break;
+        case COGNORYTA_BT_RANDOM_SEQUENCE: t.randomSequence(n); break;
+        case COGNORYTA_BT_RANDOM_SELECTOR: t.randomSelector(n); break;
+        case COGNORYTA_BT_WEIGHTED_RANDOM_SELECTOR: t.weightedRandomSelector(n); break;
+        case COGNORYTA_BT_PRIORITY_SELECTOR: t.prioritySelector(n); break;
+        case COGNORYTA_BT_REPEAT_UNTIL_SUCCESS: t.repeatUntilSuccess(param, n); break;
+        case COGNORYTA_BT_REPEAT_UNTIL_FAILURE: t.repeatUntilFailure(param, n); break;
+        case COGNORYTA_BT_COOLDOWN: t.cooldown(ns(duration), n); break;
+        case COGNORYTA_BT_DELAY: t.delay(ns(duration), n); break;
+        case COGNORYTA_BT_RATE_LIMITER: t.rateLimiter(param, ns(duration), n); break;
+        case COGNORYTA_BT_RUN_ONCE: t.runOnce(n); break;
         default: return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "invalid node type");
         }
+        return COGNORYTA_OK;
+    });
+}
+cognoryta_result cognoryta_bt_builder_guard(cognoryta_bt_builder* b, const cognoryta_condition* condition,
+                                            cognoryta_abort_policy abort_policy, cognoryta_name node_name) {
+    return guarded([&] {
+        if (b == nullptr || condition == nullptr) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "builder or condition is null");
+        }
+        if (abort_policy < COGNORYTA_ABORT_NONE || abort_policy > COGNORYTA_ABORT_BOTH) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "invalid abort policy");
+        }
+        b->builder.guard(condition->condition, static_cast<AbortPolicy>(abort_policy), Name::fromHash(node_name));
+        return COGNORYTA_OK;
+    });
+}
+cognoryta_result cognoryta_bt_builder_wait_event(cognoryta_bt_builder* b, cognoryta_name event_type, int64_t timeout,
+                                                 cognoryta_name node_name) {
+    return guarded([&] {
+        if (b == nullptr || event_type == 0) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "builder is null or event_type is 0");
+        }
+        b->builder.waitEvent(Name::fromHash(event_type), ns(timeout), Name::fromHash(node_name));
+        return COGNORYTA_OK;
+    });
+}
+cognoryta_result cognoryta_bt_builder_set_bb(cognoryta_bt_builder* b, cognoryta_name key, const cognoryta_value* value,
+                                             cognoryta_name node_name) {
+    return guarded([&] {
+        if (b == nullptr || key == 0 || value == nullptr) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "builder, key or value is null");
+        }
+        auto v = toValue(value);
+        if (!v) {
+            return fail(v.error());
+        }
+        b->builder.setBlackboard(Name::fromHash(key), std::move(*v), Name::fromHash(node_name));
+        return COGNORYTA_OK;
+    });
+}
+cognoryta_result cognoryta_bt_builder_emit_event(cognoryta_bt_builder* b, cognoryta_name event_type,
+                                                 const cognoryta_value* payload, cognoryta_name node_name) {
+    return guarded([&] {
+        if (b == nullptr || event_type == 0) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "builder is null or event_type is 0");
+        }
+        Value pv;
+        if (payload != nullptr) {
+            auto v = toValue(payload);
+            if (!v) {
+                return fail(v.error());
+            }
+            pv = std::move(*v);
+        }
+        b->builder.emitEvent(Name::fromHash(event_type), std::move(pv), Name::fromHash(node_name));
         return COGNORYTA_OK;
     });
 }
@@ -1326,6 +1440,376 @@ void cognoryta_world_trace_clear(cognoryta_world* w) {
     if (w != nullptr && w->world->trace() != nullptr) {
         w->world->trace()->clear();
     }
+}
+
+// ---- v0.2 확장: HFSM · Stack FSM · Hot Reload · Serialization · Event 구독 · Debug Snapshot · Stats -------------
+
+cognoryta_result cognoryta_agent_fsm_active_states(const cognoryta_world* w, cognoryta_agent_id agent,
+                                                   cognoryta_name* out_states, size_t capacity, size_t* out_count) {
+    return guarded([&] {
+        if (w == nullptr || agent == 0) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "world is null or agent is 0");
+        }
+        Behavior* beh = const_cast<World*>(w->world.get())->behavior(AgentId::fromU64(agent));
+        if (beh == nullptr) {
+            return fail(COGNORYTA_ERROR_NOT_FOUND, "agent or behavior not found");
+        }
+        auto* fsm = dynamic_cast<StateMachine*>(beh);
+        if (fsm == nullptr) {
+            return fail(COGNORYTA_ERROR_UNSUPPORTED, "agent behavior is not a StateMachine");
+        }
+        const std::vector<Name> active = fsm->activeStates();
+        if (out_count != nullptr) {
+            *out_count = active.size();
+        }
+        if (out_states == nullptr || capacity < active.size()) {
+            return COGNORYTA_ERROR_BUFFER_TOO_SMALL;
+        }
+        for (usize i = 0; i < active.size(); ++i) {
+            out_states[i] = active[i].hash();
+        }
+        return COGNORYTA_OK;
+    });
+}
+
+cognoryta_result cognoryta_agent_set_stack_fsm(cognoryta_world* w, cognoryta_agent_id agent,
+                                               const cognoryta_fsm_definition* fsm, uint32_t max_depth) {
+    return guarded([&] {
+        if (w == nullptr || agent == 0 || fsm == nullptr) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "world, agent or fsm is null");
+        }
+        auto s = std::make_unique<StackStateMachine>(fsm->definition, w->world->actionsShared(),
+                                                     max_depth == 0 ? StackStateMachine::kDefaultMaxDepth : max_depth);
+        return check(w->world->setBehavior(AgentId::fromU64(agent), std::move(s)));
+    });
+}
+
+cognoryta_result cognoryta_agent_stack_push(cognoryta_world* w, cognoryta_agent_id agent, cognoryta_name state) {
+    return guarded([&] {
+        if (w == nullptr || agent == 0) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "world is null or agent is 0");
+        }
+        auto* sm = dynamic_cast<StackStateMachine*>(w->world->behavior(AgentId::fromU64(agent)));
+        if (sm == nullptr) {
+            return fail(COGNORYTA_ERROR_UNSUPPORTED, "agent behavior is not a StackStateMachine");
+        }
+        TickContext ctx;
+        ctx.agent = agent;
+        ctx.blackboard = w->world->blackboard(AgentId::fromU64(agent));
+        ctx.now = w->world->now();
+        ctx.frame = w->world->frame();
+        ctx.trace = w->world->trace();
+        return check(sm->pushState(ctx, Name::fromHash(state)));
+    });
+}
+
+cognoryta_result cognoryta_agent_stack_pop(cognoryta_world* w, cognoryta_agent_id agent) {
+    return guarded([&] {
+        if (w == nullptr || agent == 0) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "world is null or agent is 0");
+        }
+        auto* sm = dynamic_cast<StackStateMachine*>(w->world->behavior(AgentId::fromU64(agent)));
+        if (sm == nullptr) {
+            return fail(COGNORYTA_ERROR_UNSUPPORTED, "agent behavior is not a StackStateMachine");
+        }
+        TickContext ctx;
+        ctx.agent = agent;
+        ctx.blackboard = w->world->blackboard(AgentId::fromU64(agent));
+        ctx.now = w->world->now();
+        ctx.frame = w->world->frame();
+        ctx.trace = w->world->trace();
+        return check(sm->popState(ctx));
+    });
+}
+
+cognoryta_result cognoryta_agent_stack_replace(cognoryta_world* w, cognoryta_agent_id agent, cognoryta_name state) {
+    return guarded([&] {
+        if (w == nullptr || agent == 0) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "world is null or agent is 0");
+        }
+        auto* sm = dynamic_cast<StackStateMachine*>(w->world->behavior(AgentId::fromU64(agent)));
+        if (sm == nullptr) {
+            return fail(COGNORYTA_ERROR_UNSUPPORTED, "agent behavior is not a StackStateMachine");
+        }
+        TickContext ctx;
+        ctx.agent = agent;
+        ctx.blackboard = w->world->blackboard(AgentId::fromU64(agent));
+        ctx.now = w->world->now();
+        ctx.frame = w->world->frame();
+        ctx.trace = w->world->trace();
+        return check(sm->replaceState(ctx, Name::fromHash(state)));
+    });
+}
+
+cognoryta_result cognoryta_agent_stack_peek(const cognoryta_world* w, cognoryta_agent_id agent,
+                                            cognoryta_name* out_state) {
+    return guarded([&] {
+        if (w == nullptr || agent == 0 || out_state == nullptr) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "invalid argument");
+        }
+        auto* sm = dynamic_cast<StackStateMachine*>(const_cast<World*>(w->world.get())->behavior(AgentId::fromU64(agent)));
+        if (sm == nullptr) {
+            return fail(COGNORYTA_ERROR_UNSUPPORTED, "agent behavior is not a StackStateMachine");
+        }
+        *out_state = sm->peekState().hash();
+        return COGNORYTA_OK;
+    });
+}
+
+uint32_t cognoryta_agent_stack_depth(const cognoryta_world* w, cognoryta_agent_id agent) {
+    return guardedValue<uint32_t>(0, [&]() -> uint32_t {
+        if (w == nullptr || agent == 0) {
+            return 0;
+        }
+        auto* sm = dynamic_cast<StackStateMachine*>(const_cast<World*>(w->world.get())->behavior(AgentId::fromU64(agent)));
+        return sm != nullptr ? sm->depth() : 0;
+    });
+}
+
+cognoryta_result cognoryta_agent_reload_fsm(cognoryta_world* w, cognoryta_agent_id agent,
+                                            const cognoryta_fsm_definition* new_def,
+                                            cognoryta_hot_reload_policy policy) {
+    return guarded([&] {
+        if (w == nullptr || agent == 0 || new_def == nullptr) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "invalid argument");
+        }
+        if (policy < COGNORYTA_RELOAD_RESTART || policy > COGNORYTA_RELOAD_CANCEL_AND_RESTART) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "invalid hot reload policy");
+        }
+        auto* fsm = dynamic_cast<StateMachine*>(w->world->behavior(AgentId::fromU64(agent)));
+        if (fsm == nullptr) {
+            return fail(COGNORYTA_ERROR_UNSUPPORTED, "agent behavior is not a StateMachine");
+        }
+        TickContext ctx;
+        ctx.agent = agent;
+        ctx.blackboard = w->world->blackboard(AgentId::fromU64(agent));
+        ctx.now = w->world->now();
+        ctx.frame = w->world->frame();
+        return check(fsm->reload(new_def->definition, static_cast<HotReloadPolicy>(policy), &ctx));
+    });
+}
+
+cognoryta_result cognoryta_agent_reload_bt(cognoryta_world* w, cognoryta_agent_id agent,
+                                           const cognoryta_bt_definition* new_def,
+                                           cognoryta_hot_reload_policy policy) {
+    return guarded([&] {
+        if (w == nullptr || agent == 0 || new_def == nullptr) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "invalid argument");
+        }
+        if (policy < COGNORYTA_RELOAD_RESTART || policy > COGNORYTA_RELOAD_CANCEL_AND_RESTART) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "invalid hot reload policy");
+        }
+        auto* bt = dynamic_cast<BehaviorTree*>(w->world->behavior(AgentId::fromU64(agent)));
+        if (bt == nullptr) {
+            return fail(COGNORYTA_ERROR_UNSUPPORTED, "agent behavior is not a BehaviorTree");
+        }
+        TickContext ctx;
+        ctx.agent = agent;
+        ctx.blackboard = w->world->blackboard(AgentId::fromU64(agent));
+        ctx.now = w->world->now();
+        ctx.frame = w->world->frame();
+        return check(bt->reload(new_def->definition, static_cast<HotReloadPolicy>(policy), &ctx));
+    });
+}
+
+cognoryta_result cognoryta_fsm_serialize_binary(const cognoryta_fsm_definition* def, uint8_t* buffer, size_t capacity,
+                                                size_t* out_written) {
+    return guarded([&] {
+        if (def == nullptr) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "definition is null");
+        }
+        auto r = serializeStateMachineBinary(*def->definition);
+        if (!r) {
+            return fail(r.error());
+        }
+        if (out_written != nullptr) {
+            *out_written = r->size();
+        }
+        if (buffer == nullptr || capacity < r->size()) {
+            return COGNORYTA_ERROR_BUFFER_TOO_SMALL;
+        }
+        std::memcpy(buffer, r->data(), r->size());
+        return COGNORYTA_OK;
+    });
+}
+
+cognoryta_result cognoryta_fsm_deserialize_binary(const uint8_t* data, size_t size, cognoryta_world* w,
+                                                  cognoryta_fsm_definition** out_def) {
+    return guarded([&] {
+        if (data == nullptr || size == 0 || out_def == nullptr) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "invalid argument");
+        }
+        DeserializationContext dctx;
+        dctx.actions = w != nullptr ? &w->world->actions() : nullptr;
+        auto r = deserializeStateMachineBinary(std::span<const u8>(data, size), dctx);
+        if (!r) {
+            return fail(r.error());
+        }
+        *out_def = new cognoryta_fsm_definition{std::move(*r)};
+        return COGNORYTA_OK;
+    });
+}
+
+cognoryta_result cognoryta_fsm_serialize_json(const cognoryta_fsm_definition* def, char* buffer, size_t capacity,
+                                              size_t* out_written) {
+    return guarded([&] {
+        if (def == nullptr) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "definition is null");
+        }
+        auto r = serializeStateMachineJson(*def->definition);
+        if (!r) {
+            return fail(r.error());
+        }
+        return writeString(*r, buffer, capacity, out_written);
+    });
+}
+
+cognoryta_result cognoryta_fsm_deserialize_json(const char* json, size_t length, cognoryta_world* w,
+                                                cognoryta_fsm_definition** out_def) {
+    return guarded([&] {
+        if (json == nullptr || out_def == nullptr) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "invalid argument");
+        }
+        const usize len = (length == SIZE_MAX) ? std::strlen(json) : length;
+        DeserializationContext dctx;
+        dctx.actions = w != nullptr ? &w->world->actions() : nullptr;
+        auto r = deserializeStateMachineJson(std::string_view(json, len), dctx);
+        if (!r) {
+            return fail(r.error());
+        }
+        *out_def = new cognoryta_fsm_definition{std::move(*r)};
+        return COGNORYTA_OK;
+    });
+}
+
+cognoryta_result cognoryta_bt_serialize_binary(const cognoryta_bt_definition* def, uint8_t* buffer, size_t capacity,
+                                               size_t* out_written) {
+    return guarded([&] {
+        if (def == nullptr) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "definition is null");
+        }
+        auto r = serializeBehaviorTreeBinary(*def->definition);
+        if (!r) {
+            return fail(r.error());
+        }
+        if (out_written != nullptr) {
+            *out_written = r->size();
+        }
+        if (buffer == nullptr || capacity < r->size()) {
+            return COGNORYTA_ERROR_BUFFER_TOO_SMALL;
+        }
+        std::memcpy(buffer, r->data(), r->size());
+        return COGNORYTA_OK;
+    });
+}
+
+cognoryta_result cognoryta_bt_deserialize_binary(const uint8_t* data, size_t size, cognoryta_world* w,
+                                                 cognoryta_bt_definition** out_def) {
+    return guarded([&] {
+        if (data == nullptr || size == 0 || w == nullptr || out_def == nullptr) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "invalid argument");
+        }
+        DeserializationContext dctx;
+        dctx.actions = &w->world->actions();
+        auto r = deserializeBehaviorTreeBinary(std::span<const u8>(data, size), dctx);
+        if (!r) {
+            return fail(r.error());
+        }
+        *out_def = new cognoryta_bt_definition{std::move(*r)};
+        return COGNORYTA_OK;
+    });
+}
+
+cognoryta_result cognoryta_bt_serialize_json(const cognoryta_bt_definition* def, char* buffer, size_t capacity,
+                                             size_t* out_written) {
+    return guarded([&] {
+        if (def == nullptr) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "definition is null");
+        }
+        auto r = serializeBehaviorTreeJson(*def->definition);
+        if (!r) {
+            return fail(r.error());
+        }
+        return writeString(*r, buffer, capacity, out_written);
+    });
+}
+
+cognoryta_result cognoryta_bt_deserialize_json(const char* json, size_t length, cognoryta_world* w,
+                                               cognoryta_bt_definition** out_def) {
+    return guarded([&] {
+        if (json == nullptr || w == nullptr || out_def == nullptr) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "invalid argument");
+        }
+        const usize len = (length == SIZE_MAX) ? std::strlen(json) : length;
+        DeserializationContext dctx;
+        dctx.actions = &w->world->actions();
+        auto r = deserializeBehaviorTreeJson(std::string_view(json, len), dctx);
+        if (!r) {
+            return fail(r.error());
+        }
+        *out_def = new cognoryta_bt_definition{std::move(*r)};
+        return COGNORYTA_OK;
+    });
+}
+
+cognoryta_result cognoryta_world_subscribe_event(cognoryta_world* w, cognoryta_name event_type,
+                                                 cognoryta_event_cb callback, void* user_data,
+                                                 cognoryta_release_fn release, uint64_t* out_sub_id) {
+    return guarded([&] {
+        if (w == nullptr || callback == nullptr || out_sub_id == nullptr) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "invalid argument");
+        }
+        auto user = std::make_shared<UserData>(user_data, release);
+        const SubscriptionId id = w->world->events().subscribe(
+            Name::fromHash(event_type), [callback, user](const Event& e) {
+                cognoryta_value pv{};
+                (void)fromValue(e.payload, &pv);
+                callback(e.type.hash(), &pv, e.target, e.source, user->data);
+            });
+        *out_sub_id = id;
+        return COGNORYTA_OK;
+    });
+}
+
+cognoryta_result cognoryta_world_unsubscribe_event(cognoryta_world* w, uint64_t sub_id) {
+    return guarded([&] {
+        if (w == nullptr || sub_id == 0) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "invalid argument");
+        }
+        return w->world->events().unsubscribe(sub_id) ? COGNORYTA_OK
+                                                      : fail(COGNORYTA_ERROR_NOT_FOUND, "subscription not found");
+    });
+}
+
+cognoryta_result cognoryta_world_debug_snapshot_json(const cognoryta_world* w, char* buffer, size_t capacity,
+                                                     size_t* out_written) {
+    return guarded([&] {
+        if (w == nullptr) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "world is null");
+        }
+        return writeString(w->world->debugSnapshotJson(), buffer, capacity, out_written);
+    });
+}
+
+cognoryta_result cognoryta_scheduler_get_stats(const cognoryta_scheduler* s, cognoryta_runtime_stats* out_stats) {
+    return guarded([&] {
+        if (s == nullptr || out_stats == nullptr || out_stats->struct_size == 0) {
+            return fail(COGNORYTA_ERROR_INVALID_ARGUMENT, "scheduler or out_stats is null");
+        }
+        const SchedulerStats& st = s->scheduler->stats();
+        cognoryta_runtime_stats r{};
+        r.struct_size = sizeof(r);
+        r.worker_count = s->scheduler->workerCount();
+        r.total_updates = st.updates;
+        r.total_agent_ticks = st.agentTicks;
+        r.total_budget_exhausted = st.totalBudgetExhausted;
+        r.total_deferred_agents = st.totalDeferredAgents;
+        r.total_events_dispatched = st.totalEventsDispatched;
+        r.update_mean_ns = static_cast<uint64_t>(st.update.meanNs());
+        r.update_max_ns = st.update.maxNs;
+        writeOut(r, out_stats);
+        return COGNORYTA_OK;
+    });
 }
 
 } // extern "C"

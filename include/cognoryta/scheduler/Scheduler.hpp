@@ -31,17 +31,25 @@
 #include <cognoryta/core/Types.hpp>
 #include <cognoryta/profiling/Profiling.hpp>
 
+namespace axiontela::inline AXIONTELA_ABI_NAMESPACE {
+class JobSystem;
+} // namespace axiontela
+
 namespace cognoryta::inline COGNORYTA_ABI_NAMESPACE {
 
 struct SchedulerConfig {
     u32 workerThreads = 0;          // 병렬 갱신 작업 스레드 (0 = 직렬). COGNORYTA_ENABLE_MULTITHREADING=OFF 면 무시
     u32 asyncWorkerThreads = 0;     // 비동기 Action 작업 스레드 (0 = 그 자리에서)
-    u32 minAgentsPerJob = 64;       // 병렬 조각의 최소 Agent 수
+    u32 minAgentsPerJob = 256;      // 병렬 조각의 최소 Agent 수 (v0.2.0: 1,000 이하 병렬 오버헤드 제거)
     bool deterministic = false;
+    bool deterministicParallel = false; // true: deterministic=true 여도 workerThreads > 0 이면 병렬 tick + 결정론 커밋
+    bool starvationAging = true;    // true: maxAgentsPerUpdate 로 밀린 Agent 에 에이징 보너스 부여 (우선순위 기아 방지)
+    u32 agingBoostPerFrame = 1;     // 밀린 프레임당 우선순위 가산치
     u32 maxAgentsPerUpdate = 0;     // 0 = 무제한
     Duration frameTimeBudget{0};    // 0 = 없음 (실제 시간 — 결정론 모드에서는 무시)
     u32 maxEventsPerUpdate = 4096;
     usize latencySamples = 1024;    // 갱신 지연 백분위용 표본 수
+    axiontela::JobSystem* externalJobs = nullptr; // 비소유 외부 JobSystem 주입 (설정 시 내부 풀 생성 안 함)
 };
 
 struct UpdateStats {
@@ -66,6 +74,9 @@ struct SchedulerStats {
     TimingStat commands;
     u64 agentTicks = 0;
     u64 updates = 0;
+    u64 totalBudgetExhausted = 0;
+    u64 totalDeferredAgents = 0;
+    u64 totalEventsDispatched = 0;
 };
 
 class Scheduler {

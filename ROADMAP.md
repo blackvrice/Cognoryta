@@ -5,8 +5,8 @@
 
 | 버전 | 목표 | 상태 |
 |---|---|---|
-| **0.1.0** | Core · Context · Value · Blackboard · Event · Condition · Action(동기 · 비동기 · 재시도 · 제한 시간 · 취소 · 보상) · FSM · 기본 BT · Agent · Scheduler · 실행 예산 · Trace · Profiling · C ABI · 바이너리 패키지 · 예제 4분야 | Windows x64 구현 · 시험 완료. 멀티플랫폼 CI 미실행 |
-| 0.2.0 | HFSM(중첩 상태) · 병렬 영역 · History 상태 · Statechart · 스택 FSM · BT 확장(Random · Priority · Memory 계열 · Cooldown · RateLimiter · Guard · Observer Abort · Subtree · Dynamic Subtree · Hot Reload) · BT/FSM 정의 직렬화(버전 바이너리 + JSON Adapter) | TODO |
+| **0.1.0** | Core · Context · Value · Blackboard · Event · Condition · Action(동기 · 비동기 · 재시도 · 제한 시간 · 취소 · 보상) · FSM · 기본 BT · Agent · Scheduler · 실행 예산 · Trace · Profiling · C ABI · 바이너리 패키지 · 예제 4분야 | 완료 (v0.1.0 릴리스) |
+| **0.2.0** | Axiontela 0.3.0 · HFSM(중첩 상태 · LCA) · 병렬 Statechart · History · Choice/Junction/Fork/Join · Deferred Event · Stack FSM · BT 확장(Random · Priority · Memory · Cooldown · Delay · RateLimiter · Guard · RunOnce · Observer Abort · Subtree · Dynamic Subtree) · Hybrid(FSM↔BT) · Hot Reload · 정의 직렬화(Versioned Binary + JSON) · Event-Driven/Anti-Starvation Scheduler · C ABI v0.2 · Navoryta 선택적 연동 | Windows x64 구현 · 시험 · 벤치마크 · 패키지 검증 완료 |
 | 0.3.0 | Decision Tree · Utility(Consideration · Response Curve · 선택 정책 · Hysteresis · 점수 캐시 · Batch) · Policy · Strategy · Explainability(결정 이유 · 거부 이유) | TODO |
 | 0.4.0 | Knowledge(Fact · Relation · Confidence · Source) · Memory(작업 · 단기 · 장기 · 일화 · 만료 · 용량) · Perception(Sensor · Observation · Fusion) · Rule Engine(Forward/Backward · Agenda · Salience · 순환 검출 · 실행 상한) | TODO |
 | 0.5.0 | Reasoning(명제 · 술어 · 추론 체인 · 모순 검출 · 증거 추적, 예산 필수) · Fuzzy(Mamdani · Sugeno) · 확률(Bayesian 갱신 · Belief · 기대 효용) | TODO |

@@ -55,15 +55,20 @@ public:
     explicit AsyncWorkAction(std::shared_ptr<const Work> work) : m_work(std::move(work)) {}
 
     ActionStatus start(TickContext& ctx) override {
-        m_state = std::make_shared<State>();
-        auto job = [st = m_state, work = m_work] {
+        const u64 gen = ++m_generation;
+        auto st = std::make_shared<State>();
+        st->generation = gen;
+        m_state = st;
+        auto job = [st, work = m_work] {
             bool ok = false;
             try {
                 ok = (*work)(st->cancel.token());
             } catch (...) {
                 ok = false;
             }
-            st->result.store(ok ? 1 : 2, std::memory_order_release);
+            if (!st->cancel.cancelled()) {
+                st->result.store(ok ? 1 : 2, std::memory_order_release);
+            }
         };
         if (ctx.executor != nullptr) {
             ctx.executor->submit(std::move(job));
@@ -74,17 +79,23 @@ public:
     }
     ActionStatus update(TickContext&) override { return poll(); }
     void cancel(TickContext&) override {
+        ++m_generation; // 이전 비동기 결과 무효화
         if (m_state) {
             m_state->cancel.cancel(); // 작업이 토큰을 확인해 멈춘다. 상태는 작업이 끝날 때까지 공유로 살아 있다.
+            m_state.reset();
         }
     }
 
 private:
     struct State {
         std::atomic<int> result{0}; // 0 진행 · 1 성공 · 2 실패
+        u64 generation = 0;
         CancellationSource cancel;
     };
     ActionStatus poll() const {
+        if (!m_state || m_state->generation != m_generation) {
+            return ActionStatus::Cancelled;
+        }
         switch (m_state->result.load(std::memory_order_acquire)) {
         case 1: return ActionStatus::Succeeded;
         case 2: return ActionStatus::Failed;
@@ -93,6 +104,7 @@ private:
     }
     std::shared_ptr<const Work> m_work;
     std::shared_ptr<State> m_state;
+    u64 m_generation = 0;
 };
 
 class FunctionBehavior final : public Behavior {
@@ -181,6 +193,15 @@ bool ActionRegistry::remove(Name id) {
 std::shared_ptr<const ActionDefinition> ActionRegistry::find(Name id) const {
     auto it = m_defs.find(id);
     return it != m_defs.end() ? it->second : nullptr;
+}
+
+std::vector<Name> ActionRegistry::ids() const {
+    std::vector<Name> out;
+    out.reserve(m_defs.size());
+    for (const auto& [k, v] : m_defs) {
+        out.push_back(k);
+    }
+    return out;
 }
 
 // ---- Runner -----------------------------------------------------------------------------------------------------
@@ -302,6 +323,8 @@ ActionStatus ActionRunner::tick(TickContext& ctx) {
     switch (m_result.status) {
     case ActionStatus::Ready:
         m_firstStart = ctx.now;
+        m_pausedDuration = Duration{0};
+        m_suspendedAt = Duration{0};
         m_result.attempts = 0;
         return startAttempt(ctx);
     case ActionStatus::Suspended: return ActionStatus::Suspended;
@@ -309,7 +332,7 @@ ActionStatus ActionRunner::tick(TickContext& ctx) {
     default: return m_result.status; // 끝남
     }
 
-    if (m_def->timeout.count() > 0 && ctx.now - m_firstStart >= m_def->timeout) {
+    if (m_def->timeout.count() > 0 && (ctx.now - m_firstStart - m_pausedDuration) >= m_def->timeout) {
         if (m_action) {
             Action* a = m_action.get();
             (void)guarded([&] { a->cancel(ctx); });
@@ -372,6 +395,7 @@ void ActionRunner::suspend(TickContext& ctx) {
         return;
     }
     m_result.status = ActionStatus::Suspended;
+    m_suspendedAt = ctx.now;
     if (m_action) {
         Action* a = m_action.get();
         (void)guarded([&] { a->onSuspend(ctx); });
@@ -381,6 +405,9 @@ void ActionRunner::suspend(TickContext& ctx) {
 void ActionRunner::resume(TickContext& ctx) {
     if (m_result.status != ActionStatus::Suspended) {
         return;
+    }
+    if (ctx.now > m_suspendedAt) {
+        m_pausedDuration += (ctx.now - m_suspendedAt);
     }
     m_result.status = ActionStatus::Running;
     if (m_action) {
@@ -400,6 +427,8 @@ void ActionRunner::assign(std::shared_ptr<const ActionDefinition> definition) no
 void ActionRunner::reset() noexcept {
     m_action.reset();
     m_result = ActionResult{};
+    m_pausedDuration = Duration{0};
+    m_suspendedAt = Duration{0};
     m_waitingRetry = false;
 }
 

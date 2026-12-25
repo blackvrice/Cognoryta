@@ -6,7 +6,9 @@
 int main(void) {
     cognoryta_world* w = NULL;
     cognoryta_agent_id a = 0;
-    if (!cognoryta_check_abi(COGNORYTA_C_ABI_VERSION) || cognoryta_world_create(NULL, &w) != COGNORYTA_OK) {
+    if (!cognoryta_check_abi(COGNORYTA_C_ABI_VERSION) ||
+        (cognoryta_capabilities() & COGNORYTA_CAP_HFSM) == 0 ||
+        cognoryta_world_create(NULL, &w) != COGNORYTA_OK) {
         return 1;
     }
     if (cognoryta_agent_create(w, NULL, NULL, NULL, &a) != COGNORYTA_OK || !cognoryta_agent_alive(w, a)) {
