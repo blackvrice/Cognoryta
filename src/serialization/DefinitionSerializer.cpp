@@ -177,7 +177,7 @@ public:
             fail("unexpected end of binary stream");
             return 0;
         }
-        const u16 v = static_cast<u16>(m_data[m_pos]) | (static_cast<u16>(m_data[m_pos + 1]) << 8);
+        const u16 v = static_cast<u16>(m_data[m_pos] | (m_data[m_pos + 1] << 8));
         m_pos += 2;
         return v;
     }
@@ -187,7 +187,7 @@ public:
             return 0;
         }
         u32 v = 0;
-        for (int i = 0; i < 4; ++i) {
+        for (u32 i = 0; i < 4; ++i) {
             v |= static_cast<u32>(m_data[m_pos + i]) << (i * 8);
         }
         m_pos += 4;
@@ -200,7 +200,7 @@ public:
             return 0;
         }
         u64 v = 0;
-        for (int i = 0; i < 8; ++i) {
+        for (u32 i = 0; i < 8; ++i) {
             v |= static_cast<u64>(m_data[m_pos + i]) << (i * 8);
         }
         m_pos += 8;
