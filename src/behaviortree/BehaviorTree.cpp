@@ -587,17 +587,19 @@ void BehaviorTree::initRuntime() {
 }
 
 void BehaviorTree::unbindObservers() {
-    if (m_observedBb != nullptr) {
+    if (m_observedBb != nullptr && !m_observedAlive.expired()) {
         for (ListenerId id : m_listenerIds) {
             (void)m_observedBb->unsubscribe(id);
         }
     }
     m_listenerIds.clear();
+    m_observedAlive.reset();
     m_observedBb = nullptr;
 }
 
 void BehaviorTree::bindObservers(Blackboard* bb) {
-    if (bb == m_observedBb) {
+    // 구독이 없으면 (이벤트만 보는 Observer) 토큰도 없다. 토큰이 만료됐으면 같은 주소라도 새 Blackboard 다.
+    if (bb == m_observedBb && (m_listenerIds.empty() || !m_observedAlive.expired())) {
         return;
     }
     unbindObservers();
@@ -613,8 +615,10 @@ void BehaviorTree::bindObservers(Blackboard* bb) {
     std::sort(uniqueKeys.begin(), uniqueKeys.end());
     uniqueKeys.erase(std::unique(uniqueKeys.begin(), uniqueKeys.end()), uniqueKeys.end());
 
+    const std::shared_ptr<const void> alive = std::make_shared<char>();
+    m_observedAlive = alive;
     for (Name key : uniqueKeys) {
-        ListenerId id = bb->subscribe(key, [this, key](const BlackboardChange&) {
+        ListenerId id = bb->subscribe(key, [this, key, alive](const BlackboardChange&) {
             if (m_inObserverCallback) {
                 return; // 재진입 방지
             }

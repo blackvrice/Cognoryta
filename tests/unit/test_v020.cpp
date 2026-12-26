@@ -336,6 +336,29 @@ TEST_CASE("v0.2.0 BehaviorTree: Observer Abort (Self and LowerPriority)") {
     CHECK(combatRuns == 1);
 }
 
+TEST_CASE("v0.2.0 BehaviorTree: Observer survives the Blackboard being destroyed first") {
+    ActionRegistry reg;
+    (void)reg.add(ActionDefinition::fromFunction("Idle"_n, [](TickContext&) { return ActionStatus::Running; }));
+    auto def = BehaviorTreeBuilder("ObserverLifetime"_n)
+                   .selector()
+                       .guard(Condition::isTrue("go"_n), AbortPolicy::Self)
+                           .action("Idle"_n)
+                       .action("Idle"_n)
+                   .end()
+                   .build(reg)
+                   .value();
+    BehaviorTree bt(def);
+    TickContext ctx;
+    for (int i = 0; i < 3; ++i) {
+        // 매번 새 Blackboard (주소가 같을 수 있다) — 트리는 사라진 것을 건드리지 않고 새것을 다시 구독한다
+        auto bb = std::make_unique<Blackboard>();
+        (void)bb->set("go"_n, Value(true));
+        ctx.blackboard = bb.get();
+        CHECK(bt.tick(ctx) == Status::Running);
+    }
+    ctx.blackboard = nullptr;
+}
+
 TEST_CASE("v0.2.0 BehaviorTree: Static & Dynamic Subtree with key mapping and hot swap") {
     ActionRegistry reg;
     (void)reg.add(ActionDefinition::fromFunction("DoubleInput"_n, [](TickContext& ctx) {

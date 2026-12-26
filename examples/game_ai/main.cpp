@@ -3,6 +3,7 @@
 // "경비" NPC 는 Behavior Tree, 같은 World 의 "겁쟁이" NPC 는 State Machine — 두 모델이 한 World 에서 공존한다.
 // 위치 · 시야는 모의 1D 세계 (정수 좌표) — 실제 게임에서는 Navigation · Physics SDK 의 Adapter 가 채운다.
 
+#include <algorithm>
 #include <cstdio>
 
 #include <cognoryta/behaviortree/BehaviorTree.hpp>

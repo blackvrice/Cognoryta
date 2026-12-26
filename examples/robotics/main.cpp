@@ -4,6 +4,7 @@
 // 실제 이동 계획 · 센서는 사용자 정의 Adapter (MotionAdapter · ObstacleSensor) 로 주입한다 — 여기서는 모의 구현.
 // 실제 로봇에서는 Navoryta (경로) · 장치 드라이버가 Adapter 를 구현한다. Cognoryta 는 그것을 필수로 갖지 않는다.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <memory>

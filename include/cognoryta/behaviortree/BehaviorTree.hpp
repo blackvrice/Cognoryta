@@ -358,6 +358,7 @@ private:
 
     // Observer Abort 상태
     Blackboard* m_observedBb = nullptr;
+    std::weak_ptr<const void> m_observedAlive; // 구독 콜백이 쥔 토큰 — Blackboard 가 먼저 없어지면 만료된다 (소멸 순서와 무관하게 안전)
     std::vector<ListenerId> m_listenerIds;
     std::vector<ObserverEntry> m_observers;
     bool m_inObserverCallback = false;
