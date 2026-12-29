@@ -48,6 +48,7 @@ if(TARGET CognorytaCAPI)
 endif()
 cognoryta_add_test(V020Features LABEL unit MODULES Agent StateMachine BehaviorTree Hybrid Serialization CAPI
                    SOURCES unit/test_v020.cpp)
+cognoryta_add_test(V030Features LABEL unit MODULES Core SOURCES unit/test_v030.cpp)
 
 # 공개 헤더 자기 완결성: 헤더 하나만 포함하는 TU 를 컴파일한다 (켜진 모듈의 헤더만)
 set(_hdr_sources "")
